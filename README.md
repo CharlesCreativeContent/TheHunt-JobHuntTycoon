@@ -41,6 +41,10 @@ npm run dev
 
 Everything can be played by touch, keyboard, or controller. `platform/input.ts` moves focus between whatever controls are on screen, so new screens work without extra code. Put answers in `.choices` or `.replies` to give them number keys. Text size, contrast, motion, and animation speed are attributes on the root element, set in `ui/comfort.ts`.
 
+### Daily couch and twists
+
+`engine/daily.ts` turns a date into the same starting run for everyone, without a server. Adding a friend, twist, shift, or company changes past days, so expect old results to stop being comparable after a content update. Twists are data in `engine/twists.ts`.
+
 ### Tuning difficulty
 
 The main dials are:

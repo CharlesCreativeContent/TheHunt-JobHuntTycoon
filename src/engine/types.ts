@@ -263,6 +263,11 @@ export interface RunState {
   toast: { n: number; text: string; tone: 'good' | 'bad' | 'plain' } | null
   /** Recent messages, newest last, so a missed one can be read again. */
   difficulty: Difficulty
+  twist: string | null
+  /** The date, when this run is a daily couch. */
+  daily: string | null
+  /** The day each milestone first happened. */
+  when: Record<string, number>
   /** Job interviews taken so far this run. */
   practice: number
   /** Odd jobs on offer today, and the ones already done. */
@@ -350,8 +355,13 @@ export interface Meta {
   achievements: string[]
   history: RunRecord[]
   recentEvents: string[]
+  /** Best result for each daily couch, by date. */
+  daily: Record<string, DailyResult>
 }
+export interface DailyResult { score: number; reason: EndReason; level: number; when: Record<string, number> }
 export interface RunRecord {
+  daily?: string
+  twist?: string
   run: number
   path: PathId
   friend: string

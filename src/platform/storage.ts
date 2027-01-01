@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { Preferences } from '@capacitor/preferences'
 
 /** Save slots are separate so that starting a new run can never touch progress or tickets. */
-export type Slot = 'run' | 'meta' | 'wallet' | 'settings'
+export type Slot = 'run' | 'parked' | 'meta' | 'wallet' | 'settings'
 export interface Disk { get(key: string): Promise<string | null>; set(key: string, text: string): Promise<void> }
 /** `restored` means the newest save was damaged and the one before it was used. `lost` means both were. */
 export interface Loaded { value: unknown; state: 'ok' | 'restored' | 'lost' }

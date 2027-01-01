@@ -515,6 +515,46 @@ async function comfort() {
   }))
 }
 
+/** A daily couch beside a run of your own: neither is lost, and the result can be shared. */
+async function dailyCouch() {
+  const own = base()
+  const meta = { ...E.newMeta(), runs: 3, firstMoveInRun: 2 }
+  const { page, click, shot, save, ctx } = await open(PHONE, { run: own, meta })
+  await click(/Daily couch/)
+  await shot('daily')
+  await page.locator('.calendar button').nth(3).click()
+  await click('Play this day')
+  const daily = await save('run')
+  assert.equal(daily.daily, E.dateKey(new Date(Date.now() - 3 * 864e5)))
+  assert.equal((await save('parked')).id, own.id)
+  await page.reload()
+  await shot('title-two-runs')
+  await click(/Your run, day 9/)
+  assert.deepEqual([(await save('run')).id, (await save('parked')).id], [own.id, daily.id])
+  await page.reload()
+  await click(/A daily couch, day 1/)
+  await page.locator('dialog .choices button').first().click()
+  await click('Get up')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await click('End this run')
+  await page.locator('.danger').click()
+  await shot('daily-ending')
+  await click('Share this result')
+  await page.getByText(/^Copied/).or(page.getByLabel('Your result')).first().waitFor()
+  await click('Spend it on Life Lessons')
+  assert.equal((await save('run')).id, own.id)
+  assert.equal(await save('parked'), null)
+  assert.ok((await save('meta')).daily[daily.daily].score >= 0)
+  await ctx.close()
+  const b = await open(PHONE, { meta })
+  await b.click('Find another couch')
+  await b.click(/^Hiring freeze/)
+  await b.shot('twists')
+  await b.click('Start day one')
+  assert.equal((await b.save('run')).twist, 'freeze')
+  await b.ctx.close()
+}
+
 async function otherSizes() {
   for (const size of [{ width: 320, height: 568 }, { width: 430, height: 932 }, { width: 768, height: 1024 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
     const wallet = { v: 1, owned: [], entries: [{ id: 'a', earned: 15, purchased: 0, reason: '', at: 0 }] }
@@ -544,7 +584,7 @@ async function otherSizes() {
   }
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, otherSizes, keyboardOnly, controllerOnly, comfort }
+const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch }
 // Name some scenarios to run only those: npm run e2e -- climb firstRun
 const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
 const results = await Promise.allSettled(chosen.map((k) => SCENARIOS[k]()))

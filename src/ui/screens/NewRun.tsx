@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { FRIEND, PATHS, SKILLS } from '../../content'
-import { DIFFICULTIES, nextFriend, type PathId } from '../../engine'
+import { DIFFICULTIES, nextFriend, TWISTS, type PathId } from '../../engine'
 import { Page } from '../bits'
 import { Avatar } from '../scenes/Person'
 import { Creator } from './Creator'
@@ -17,6 +17,7 @@ export function NewRun({ onBack, onStart }: { onBack: () => void; onStart: () =>
   const g = useGame()
   const [step, setStep] = useState(g.meta.runs ? STORY.length : 0)
   const [path, setPath] = useState<PathId>('tech')
+  const [twist, setTwist] = useState<string | null>(null)
   const [dressing, setDressing] = useState(false)
   const friend = useMemo(() => FRIEND[nextFriend(g.meta, (g.meta.runs + 1) * 7919)], [g.meta])
   if (step < STORY.length) {
@@ -52,8 +53,14 @@ export function NewRun({ onBack, onStart }: { onBack: () => void; onStart: () =>
           <button key={d.id} aria-pressed={g.settings.difficulty === d.id} className={`path${g.settings.difficulty === d.id ? ' on' : ''}`} onClick={() => changeSettings({ difficulty: d.id })}><b>{d.name}</b><span>{d.text}</span></button>
         ))}
       </div>
+      {g.meta.firstMoveInRun !== null && <>
+        <h2>Add a twist?</h2>
+        <div className="paths" role="group" aria-label="Twist">
+          {[null, ...TWISTS].map((t) => <button key={t?.id ?? 'none'} aria-pressed={twist === (t?.id ?? null)} className={`path${twist === (t?.id ?? null) ? ' on' : ''}`} onClick={() => setTwist(t?.id ?? null)}><b>{t?.name ?? 'No twist'}</b><span>{t ? `${t.text} ${Math.round((t.mods.xp ?? 0) * 100)}% more Experience.` : 'The usual kind of bad luck.'}</span></button>)}
+        </div>
+      </>}
       {g.meta.wins > 0 && <p className="note">You have made executive {g.meta.wins === 1 ? 'once' : `${g.meta.wins} times`}, so the market is tougher now. Runs pay {g.meta.wins * 10}% more Experience.</p>}
-      <button className="primary wide" onClick={() => { startRun(path, friend.id); onStart() }}>Start day one</button>
+      <button className="primary wide" onClick={() => { startRun(path, friend.id, twist); onStart() }}>Start day one</button>
     </Page>
   )
 }

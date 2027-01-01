@@ -1,6 +1,7 @@
 import { FRIEND, LESSON, MILESTONES, PATHS } from '../../content'
 import { lookBack } from '../../engine'
 import type { EndReason, RunState } from '../../engine'
+import { ShareResult } from './Daily'
 import { Messages } from '../Effects'
 import { Scene } from '../scenes/Scene'
 import { themeColors, useGame } from '../store'
@@ -40,6 +41,7 @@ export function Ending({ run, onNext }: { run: RunState; onNext: (lesson: string
           {run.milestones.map((m) => <li key={m}><span>{MILESTONES[m].name}</span><b>+{MILESTONES[m].xp}</b></li>)}
           <li className="total"><span>Experience gained, including time spent</span><b>{end.xp}</b></li>
         </ul>
+        {run.daily && <ShareResult date={run.daily} />}
         <button className="primary wide" onClick={() => onNext(back.lesson)}>Spend it on Life Lessons</button>
       </div>
     </main>

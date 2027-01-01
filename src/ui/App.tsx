@@ -9,11 +9,12 @@ import { NewRun } from './screens/NewRun'
 import { Ending } from './screens/Ending'
 import { Lessons } from './screens/Lessons'
 import { Decor } from './screens/Decor'
+import { Daily } from './screens/Daily'
 import { Creator } from './screens/Creator'
 import { Scrapbook } from './screens/Scrapbook'
 import { SettingsPage } from './screens/SettingsPage'
 
-export type View = 'title' | 'new' | 'game' | 'lessons' | 'decor' | 'settings' | 'scrapbook' | 'look'
+export type View = 'title' | 'new' | 'game' | 'lessons' | 'decor' | 'settings' | 'scrapbook' | 'look' | 'daily'
 
 function songFor(view: View, { run }: Game): Track {
   if (view !== 'game' || !run) return 'night'
@@ -45,6 +46,7 @@ function Main() {
       {game.recovered && <p className="notice" role="alert">{game.recovered === 'restored' ? 'Your last save was damaged, so the game went back to the one before it.' : 'Part of your save was damaged and could not be read. A copied save can bring it back, in Settings.'} <button onClick={readRecovery}>Got it</button></p>}
       {view === 'title' && <Title open={open} />}
       {view === 'new' && <NewRun onBack={() => go('title')} onStart={() => go('game')} />}
+      {view === 'daily' && <Daily onBack={back} onStart={() => go('game')} />}
       {view === 'lessons' && <Lessons suggest={suggest} onBack={back} onNext={() => go('new')} />}
       {view === 'decor' && <Decor onBack={back} onLook={() => go('look')} />}
       {view === 'look' && <Creator onBack={() => go('decor')} />}

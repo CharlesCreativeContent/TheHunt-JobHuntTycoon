@@ -46,7 +46,9 @@ export function toast(s: RunState, text: string, tone: 'good' | 'bad' | 'plain' 
   remember(s, text)
 }
 export function milestone(s: RunState, id: keyof typeof MILESTONES & string) {
-  if (!s.milestones.includes(id)) s.milestones.push(id)
+  if (s.milestones.includes(id)) return
+  s.milestones.push(id)
+  s.when[id] = s.day
 }
 
 /** Study points needed to go from `level` to the next one. */

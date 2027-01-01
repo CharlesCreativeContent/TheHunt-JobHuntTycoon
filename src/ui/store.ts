@@ -15,6 +15,8 @@ export interface Settings extends Comfort { difficulty: E.Difficulty; untimed: b
 export interface Game {
   ready: boolean
   run: RunState | null
+  /** The run waiting while another is played, so a daily couch never costs you one. */
+  parked: RunState | null
   meta: Meta
   wallet: Wallet
   settings: Settings
@@ -25,9 +27,9 @@ export interface Game {
   /** Another tab has taken over. This one must not save any more. */
   elsewhere: boolean
 }
-const SLOTS: Slot[] = ['run', 'meta', 'wallet', 'settings']
+const SLOTS: Slot[] = ['run', 'parked', 'meta', 'wallet', 'settings']
 const defaults: Settings = { untimed: false, theme: DEFAULT_THEME, look: DEFAULT_LOOK, music: 0.6, effects: 0.8, vibration: true, guide: true, difficulty: 'standard', text: 1, contrast: false, calm: false, fast: false }
-let state: Game = { ready: false, run: null, meta: E.newMeta(), wallet: newWallet(), settings: defaults, saveFailed: false, recovered: null, elsewhere: false }
+let state: Game = { ready: false, run: null, parked: null, meta: E.newMeta(), wallet: newWallet(), settings: defaults, saveFailed: false, recovered: null, elsewhere: false }
 const listeners = new Set<() => void>()
 
 function set(patch: Partial<Game>) {
@@ -58,13 +60,13 @@ function readSettings(raw: unknown): Settings {
 export async function loadGame() {
   claimTab(() => set({ elsewhere: true }))
   const usable: Record<Slot, (raw: unknown) => boolean> = {
-    run: (r) => !!E.migrateRun(r), settings: (r) => typeof r === 'object',
+    run: (r) => !!E.migrateRun(r), parked: (r) => !!E.migrateRun(r), settings: (r) => typeof r === 'object',
     meta: (r) => typeof (r as Meta).v === 'number', wallet: (r) => Array.isArray((r as Wallet).entries) && Array.isArray((r as Wallet).owned),
   }
   const found = await Promise.all(SLOTS.map((s) => storage.load(s, usable[s]).catch(() => ({ value: null, state: 'ok' as const }))))
-  const [run, meta, wallet, settings] = found.map((f) => f.value)
+  const [run, parked, meta, wallet, settings] = found.map((f) => f.value)
   const states = found.map((f) => f.state)
-  set({ recovered: states.includes('lost') ? 'lost' : states.includes('restored') ? 'restored' : null, run: E.migrateRun(run), meta: E.migrateMeta(meta), wallet: migrateWallet(wallet), settings: readSettings(settings) })
+  set({ recovered: states.includes('lost') ? 'lost' : states.includes('restored') ? 'restored' : null, run: E.migrateRun(run), parked: E.migrateRun(parked), meta: E.migrateMeta(meta), wallet: migrateWallet(wallet), settings: readSettings(settings) })
   set({ ready: true })
 }
 
@@ -83,12 +85,26 @@ export function dispatch(action: Action) {
   react(action, prev, run)
   badges(won)
 }
-export function startRun(path: PathId, friend: string) {
+export function startRun(path: PathId, friend: string, twist: string | null = null) {
   clearFx()
   if (state.meta.runs) keepSaves()
-  set({ run: E.newRun(state.meta, path, friend, (Math.random() * 2 ** 31) | 0, { difficulty: state.settings.difficulty }) })
+  const daily = [state.run, state.parked].find((r) => r?.daily && !r.end) ?? null
+  set({ parked: daily, run: E.newRun(state.meta, path, friend, (Math.random() * 2 ** 31) | 0, { difficulty: state.settings.difficulty, twist }) })
 }
-export const clearRun = () => { clearFx(); set({ run: null }) }
+/** Starts a daily couch. Your own run waits until it is over. */
+export function startDaily(date: string) {
+  clearFx()
+  const d = E.dailySetup(date)
+  const own = [state.run, state.parked].find((r) => r && !r.daily && !r.end) ?? null
+  set({ parked: own, run: E.newRun(state.meta, d.path, d.friend, d.seed, { daily: date, twist: d.twist }) })
+}
+export const swapRuns = () => { clearFx(); set({ run: state.parked, parked: state.run }) }
+/** Puts a finished run away. Your own run comes back by itself. A waiting daily couch stays waiting. */
+export function clearRun() {
+  clearFx()
+  const own = state.parked?.daily ? null : state.parked
+  set({ run: own, parked: own ? null : state.parked })
+}
 export function buyLesson(id: string) {
   const meta = E.buyLesson(state.meta, id)
   if (meta !== state.meta) { play('level'); set({ meta }) }
@@ -103,13 +119,13 @@ export function buyItem(id: string) {
 }
 export function resetAll() {
   clearFx()
-  set({ run: null, meta: E.newMeta(), wallet: newWallet(), settings: defaults })
+  set({ run: null, parked: null, meta: E.newMeta(), wallet: newWallet(), settings: defaults })
   for (const slot of SLOTS) void storage.eraseCopies(slot)
 }
 
 /** The whole save as one piece of text, for moving to another device. */
 export function exportSave() {
-  const bytes = new TextEncoder().encode(JSON.stringify({ game: 'thehunt', v: 1, run: state.run, meta: state.meta, wallet: state.wallet, settings: state.settings }))
+  const bytes = new TextEncoder().encode(JSON.stringify({ game: 'thehunt', v: 1, run: state.run, parked: state.parked, meta: state.meta, wallet: state.wallet, settings: state.settings }))
   let text = ''
   for (const b of bytes) text += String.fromCharCode(b)
   return btoa(text)
@@ -120,7 +136,7 @@ export function importSave(text: string): boolean {
     const raw = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text.replace(/\s/g, '')), (c) => c.charCodeAt(0))))
     if (raw?.game !== 'thehunt' || typeof raw.meta?.v !== 'number') return false
     clearFx()
-    set({ run: E.migrateRun(raw.run), meta: E.migrateMeta(raw.meta), wallet: migrateWallet(raw.wallet), settings: readSettings(raw.settings) })
+    set({ run: E.migrateRun(raw.run), parked: E.migrateRun(raw.parked), meta: E.migrateMeta(raw.meta), wallet: migrateWallet(raw.wallet), settings: readSettings(raw.settings) })
     return true
   } catch {
     return false

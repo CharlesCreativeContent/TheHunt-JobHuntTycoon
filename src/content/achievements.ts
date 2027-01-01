@@ -28,6 +28,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'story', name: 'More than a couch', text: 'Finish one friend\'s story', tickets: 5, test: (r, m) => Object.values(m.stories).some((n) => n >= 3) || (!!r && r.story.base + r.story.seen >= 3) },
   { id: 'stories', name: 'The whole gang', text: 'Finish every friend\'s story', tickets: 15, test: (_, m) => Object.values(m.stories).filter((n) => n >= 3).length >= 5 },
   { id: 'paths', name: 'Generalist', text: 'Move in on all three career paths', tickets: 8, test: (_, m) => new Set(m.history.filter((h) => h.level >= 0).map((h) => h.path)).size >= 3 },
+  { id: 'daily', name: 'Same couch, everyone', text: 'Finish a daily couch', tickets: 2, test: (_, m) => Object.keys(m.daily).length > 0 },
+  { id: 'twist', name: 'Plot twist', text: 'Move in during a run with a twist', tickets: 4, test: (r) => !!r?.twist && r.milestones.includes('movedIn') },
   { id: 'tenruns', name: 'Seasoned', text: 'Finish 10 runs', tickets: 5, test: (_, m) => m.runs >= 10 },
 ]
 export const ACHIEVEMENT = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a])) as Record<string, Achievement>

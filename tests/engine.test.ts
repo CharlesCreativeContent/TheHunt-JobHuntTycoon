@@ -416,3 +416,44 @@ describe('difficulty', () => {
     expect(E.migrateRun(old)!.difficulty).toBe('standard')
   })
 })
+
+describe('daily couch and twists', () => {
+  const day = '2027-01-01'
+  const rich = { ...E.newMeta(), runs: 9, wins: 2, lessons: { savings: 3 }, stories: { sam: 3 }, recentEvents: ['x'], bestSkills: { code: 9 } }
+  const play = (meta: E.Meta) => { const d = E.dailySetup(day); return E.newRun(meta, d.path, d.friend, d.seed, { daily: day, twist: d.twist }) }
+  test('a date gives everyone the same run, whatever they have earned', () => {
+    const { id: _a, runNo: _b, ...fresh } = play(E.newMeta())
+    const { id: _c, runNo: _d, ...veteran } = play(rich)
+    expect(veteran).toEqual(fresh)
+    expect(E.dailySetup(day)).toEqual(E.dailySetup(day))
+  })
+  test('days differ, and cover every path, friend, and twist', () => {
+    const all = Array.from({ length: 200 }, (_, i) => E.dailySetup(E.dateKey(new Date(2027, 0, 1 + i))))
+    expect(new Set(all.map((d) => d.seed)).size).toBe(200)
+    expect([new Set(all.map((d) => d.path)).size, new Set(all.map((d) => d.friend)).size, new Set(all.map((d) => d.twist)).size]).toEqual([3, 5, E.TWISTS.length + 1])
+  })
+  test('the best result is kept, and can be shared', () => {
+    const end = (xp: number): RunState => ({ ...play(E.newMeta()), id: `r${xp}`, phase: 'ended', when: { hired: 14 }, end: { reason: 'time', xp } })
+    let meta = E.recordRun(E.newMeta(), end(50))
+    meta = E.recordRun(meta, end(80))
+    meta = E.recordRun(meta, end(60))
+    expect(meta.daily[day].score).toBe(80)
+    expect(E.shareText(day, meta.daily[day])).toContain('Hired on day 14')
+    expect(E.shareText(day, meta.daily[day])).toContain('Score 80')
+  })
+  test('each twist changes the run, pays more, and survives a save', () => {
+    const plain = E.newRun(E.newMeta(), 'tech', 'sam', 5)
+    for (const t of E.TWISTS) {
+      const s = E.newRun(E.newMeta(), 'tech', 'sam', 5, { twist: t.id })
+      expect(s.mods).not.toEqual(plain.mods)
+      expect(t.mods.xp).toBeGreaterThan(0)
+      expect(s.contacts.length).toBe(t.contacts ?? 0)
+      expect(E.migrateRun(JSON.parse(JSON.stringify(s)))).toEqual(s)
+    }
+    expect(E.migrateRun({ ...plain, twist: 'gone' })!.twist).toBeNull()
+  })
+  test('milestones remember their day', () => {
+    const s = E.reduce({ ...atDay(), day: 12, job: { listing: atDay().listings[0], startDay: 1, owed: 0 }, cash: 9999, apartments: [{ id: 5, name: 'x', quirk: '', deposit: 10, rent: 1, calm: 0 }] }, { type: 'signLease', apartment: 5 })
+    expect(s.when.movedIn).toBe(12)
+  })
+})
