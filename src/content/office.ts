@@ -5,6 +5,7 @@ export const RIVAL_STYLES = [
   { id: 'chart', text: 'Has a chart about their charts' },
   { id: 'golf', text: 'Golfs with someone\'s uncle' },
   { id: 'brand', text: 'Posts daily about being humble' },
+  { id: 'agent', text: 'Never sleeps, never blinks, sometimes makes things up' },
 ]
 export const RIVAL_STYLE = Object.fromEntries(RIVAL_STYLES.map((r) => [r.id, r])) as Record<string, (typeof RIVAL_STYLES)[number]>
 

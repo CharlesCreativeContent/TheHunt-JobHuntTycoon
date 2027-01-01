@@ -3,7 +3,7 @@ import * as E from '../../engine'
 import type { RunState } from '../../engine'
 import { GOALS, RIVAL_STYLE } from '../../content'
 import { ActionCard, Meter, Why } from '../bits'
-import { Avatar } from '../scenes/Person'
+import { Avatar, BotAvatar } from '../scenes/Person'
 import { dispatch } from '../store'
 import { SkillList } from './You'
 
@@ -76,10 +76,10 @@ export function Work({ run: s }: { run: RunState }) {
       {quarter}
       {c.rival && (
         <section className={`card rival${c.rival.ally ? ' ally' : c.rival.perf >= 75 ? ' close' : ''}`}>
-          <Avatar look={c.rival.look} face={c.rival.ally ? 'happy' : c.rival.perf >= 75 ? 'skeptical' : 'calm'} suit={c.level >= 2} size={64} />
-          <div><h2>{c.rival.name}</h2><p>{c.rival.ally ? 'On your side now. Your projects go faster.' : `${RIVAL_STYLE[c.rival.style].text}. Wants the same promotion.`}</p>
-            {!c.rival.ally && <Meter label="Their progress" value={c.rival.perf} tone="rose" />}</div>
-          {!c.rival.ally && <div className="pair"><button className="secondary" disabled={c.rival.asked} aria-disabled={out} onClick={() => dispatch({ type: 'rival', move: 'befriend' })}>{c.rival.asked ? 'Tried lunch' : 'Ask to lunch'}<small>{c.rival.asked ? 'They passed' : '1 slot, might win them over'}</small></button><button className="secondary" aria-disabled={out} onClick={() => dispatch({ type: 'rival', move: 'compete' })}>Outshine them<small>1 slot, stress +6</small></button></div>}
+          {c.rival.bot ? <BotAvatar face={c.rival.ally || c.rival.perf >= 75 ? 'happy' : 'calm'} size={64} /> : <Avatar look={c.rival.look} face={c.rival.ally ? 'happy' : c.rival.perf >= 75 ? 'skeptical' : 'calm'} suit={c.level >= 2} size={64} />}
+          <div><h2>{c.rival.name}</h2><p>{c.rival.ally ? `${c.rival.bot ? 'Reports to you now' : 'On your side now'}. Your projects go faster.` : `${RIVAL_STYLE[c.rival.style].text}. Wants the same promotion.`}</p>
+            {!c.rival.ally && <Meter label={c.rival.bot ? 'Its progress' : 'Their progress'} value={c.rival.perf} tone="rose" />}</div>
+          {!c.rival.ally && <div className="pair"><button className="secondary" disabled={c.rival.asked} aria-disabled={out} onClick={() => dispatch({ type: 'rival', move: 'befriend' })}>{c.rival.bot ? (c.rival.asked ? 'Tried to manage it' : 'Take charge of it') : c.rival.asked ? 'Tried lunch' : 'Ask to lunch'}<small>{c.rival.bot ? (c.rival.asked ? 'It declined' : '1 slot, uses your best skill') : c.rival.asked ? 'They passed' : '1 slot, might win them over'}</small></button><button className="secondary" aria-disabled={out} onClick={() => dispatch({ type: 'rival', move: 'compete' })}>{c.rival.bot ? 'Outshine it' : 'Outshine them'}<small>1 slot, stress +6</small></button></div>}
         </section>
       )}
       {c.members.length > 0 && <section className="card"><h2>Your team</h2><ul className="team">{c.members.map((m) => <li key={m.name} className={m.skill === c.project?.skill ? 'fit' : ''}><Avatar look={m.look} face={c.teamMorale > 60 ? 'happy' : c.teamMorale < 30 ? 'tired' : 'calm'} size={54} /><b>{m.name.split(' ')[0]}</b><small>{SKILLS[m.skill].name}</small></li>)}</ul><p className="fine">People do twice as much on projects in their own field.</p></section>}

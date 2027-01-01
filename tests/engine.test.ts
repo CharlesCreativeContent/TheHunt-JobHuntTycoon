@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { BULLETS, EVENTS, LESSONS, MOODS, PATHS, pathSkills, QUESTIONS, SHIFTS } from '../src/content'
+import { BOT_TELLS, BULLETS, EVENTS, GHOST_BLURBS, LESSONS, MOODS, PATHS, pathSkills, QUESTIONS, SHIFTS } from '../src/content'
+import { pickEvent } from '../src/engine/events'
 import { makeDrill } from '../src/engine/drills'
 import fixture from './fixtures/save-v1.json'
 import fixture2 from './fixtures/save-v2.json'
@@ -455,5 +456,84 @@ describe('daily couch and twists', () => {
   test('milestones remember their day', () => {
     const s = E.reduce({ ...atDay(), day: 12, job: { listing: atDay().listings[0], startDay: 1, owed: 0 }, cash: 9999, apartments: [{ id: 5, name: 'x', quirk: '', deposit: 10, rent: 1, calm: 0 }] }, { type: 'signLease', apartment: 5 })
     expect(s.when.movedIn).toBe(12)
+  })
+})
+
+describe('New Game+', () => {
+  const won = { ...E.newMeta(), runs: 4, wins: 1 }
+  const plus = (seed = 5) => { const s = E.newRun(won, 'tech', 'sam', seed, { ai: true }); s.breakChoices = []; s.phase = 'morning'; return run({ type: 'startDay' })(s) }
+  const many = () => Array.from({ length: 400 }, (_, i) => E.makeListing({ ...plus(i + 1) }))
+  test('it needs a win, and a daily couch never uses it', () => {
+    expect(E.newRun(E.newMeta(), 'tech', 'sam', 1, { ai: true }).ai).toBe(false)
+    expect(E.newRun(won, 'tech', 'sam', 1).ai).toBe(false)
+    expect(E.newRun(won, 'tech', 'sam', 1, { ai: true, daily: '2027-01-01' }).ai).toBe(false)
+    expect(plus().ai).toBe(true)
+  })
+  test('about a quarter of listings are fake, and only reading tells you which', () => {
+    const all = many()
+    const fake = all.filter((l) => l.ghost)
+    expect(fake.length / all.length).toBeGreaterThan(0.17)
+    expect(fake.length / all.length).toBeLessThan(0.33)
+    for (const l of all) expect(GHOST_BLURBS.includes(l.blurb)).toBe(!!l.ghost)
+    expect(Array.from({ length: 200 }, (_, i) => E.makeListing(atDay(i + 1))).some((l) => l.ghost)).toBe(false)
+  })
+  test('a fake job never answers, and a contact there gives it away', () => {
+    const s = plus()
+    const l = { ...s.listings[0], ghost: true }
+    s.listings = [l]
+    expect(E.knownFake(s, l)).toBe(false)
+    for (let i = 0; i < 60; i++) expect(E.sendApplication({ ...structuredClone(s), rng: i }, l).willReply).toBe(false)
+    s.contacts = [{ id: 1, name: 'Ana', company: l.company, interest: 'music', warmth: 1, usedDay: -9, look: 1 }]
+    expect(E.knownFake(s, l)).toBe(true)
+    expect(E.reduce(s, { type: 'applyBest' })).toBe(s)
+  })
+  test('AI writing sends more, gets fewer answers, and cannot be switched mid-batch', () => {
+    const s = plus()
+    s.contacts = []
+    const on = E.reduce(s, { type: 'toggleDrafting' })
+    expect(E.applyBatch(on)).toBe(E.applyBatch(s) + E.DRAFT.batch)
+    const l = s.listings[0]
+    expect(E.replyChance(on, l, 1)).toBeCloseTo(E.replyChance(s, l, 1) + E.DRAFT.reply)
+    const sent = E.reduce(on, { type: 'apply', listing: l.id })
+    expect(sent.apps[0].drafted).toBe(true)
+    expect(E.reduce(sent, { type: 'toggleDrafting' })).toBe(sent)
+    expect(E.reduce(atDay(), { type: 'toggleDrafting' }).drafting).toBe(false)
+  })
+  test('the bot updates once, says what it likes, and always offers that answer', () => {
+    for (let i = 1; i < 60; i++) {
+      const g = E.makeGame({ ...plus(), rng: i }, 'bot', 'tech')
+      if (g.kind !== 'bot') throw new Error('wrong game')
+      expect(g.rounds.filter((r) => r.updated)).toHaveLength(1)
+      expect(new Set(g.rounds.map((r) => r.mood)).size).toBe(2)
+      for (const r of g.rounds) {
+        expect(BOT_TELLS[r.mood]).toContain(r.tell)
+        expect(r.replies.some((x) => E.scoreReply(r.mood, x.style) === 1)).toBe(true)
+      }
+    }
+  })
+  test('someone skilled, sharp, and prepared can pass their very first bot interview', () => {
+    const s = plus()
+    for (const k in s.skills) s.skills[k as keyof typeof s.skills] = 8
+    const app = E.sendApplication(s, { ...s.listings[0], company: 'crumbly', ghost: undefined })
+    Object.assign(app, { status: 'interview', day: s.day + 1, lies: 0, prep: E.makeGame(s, 'bot', 'tech') })
+    expect(run({ type: 'startInterview', listing: app.listing.id }, { type: 'finishInterview', score: 1 })(s).apps[0].round).toBe(2)
+  })
+  test('the first rival is a machine, and skill counts for more than charm', () => {
+    const s = plus()
+    s.job = { listing: s.listings[0], startDay: 1, owed: 0 }
+    E.enterAct2(s, { id: 1, name: '', quirk: '', deposit: 1, rent: 90, calm: 0 })
+    expect(s.career!.rival!.bot).toBe(true)
+    Object.assign(s, { phase: 'day', slots: 3 })
+    s.career!.rival!.perf = 90
+    s.skills.code = 10
+    expect(E.reduce(s, { type: 'rival', move: 'compete' }).career!.rival!.perf).toBe(90 - 22)
+  })
+  test('AI events stay in New Game+, and older saves load as classic', () => {
+    for (let i = 1; i < 300; i++) { const s = { ...atDay(), rng: i, seenEvents: [] }; pickEvent(s, 1); expect(EVENTS.find((e) => e.id === s.event)!.ai).toBeUndefined() }
+    const old = atDay() as Partial<RunState>
+    delete old.ai
+    delete old.drafting
+    expect(E.migrateRun(old)).toMatchObject({ ai: false, drafting: false })
+    expect(E.migrateRun(plus())!.ai).toBe(true)
   })
 })

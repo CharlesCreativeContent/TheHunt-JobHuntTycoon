@@ -85,11 +85,11 @@ export function dispatch(action: Action) {
   react(action, prev, run)
   badges(won)
 }
-export function startRun(path: PathId, friend: string, twist: string | null = null) {
+export function startRun(path: PathId, friend: string, twist: string | null = null, ai = false) {
   clearFx()
   if (state.meta.runs) keepSaves()
   const daily = [state.run, state.parked].find((r) => r?.daily && !r.end) ?? null
-  set({ parked: daily, run: E.newRun(state.meta, path, friend, (Math.random() * 2 ** 31) | 0, { difficulty: state.settings.difficulty, twist }) })
+  set({ parked: daily, run: E.newRun(state.meta, path, friend, (Math.random() * 2 ** 31) | 0, { difficulty: state.settings.difficulty, twist, ai }) })
 }
 /** Starts a daily couch. Your own run waits until it is over. */
 export function startDaily(date: string) {

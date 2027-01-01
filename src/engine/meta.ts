@@ -32,7 +32,7 @@ export function recordRun(meta: Meta, run: RunState): Meta {
     bestDay: Math.max(meta.bestDay, run.act === 1 ? run.day : 30),
     bestLevel: Math.max(meta.bestLevel, run.career?.level ?? -1),
     stories: { ...meta.stories, [run.friend]: Math.max(meta.stories[run.friend] ?? 0, run.story.base + run.story.seen) },
-    history: [...meta.history, { run: run.runNo, path: run.path, friend: run.friend, reason: run.end.reason, day: run.day, level: run.career?.level ?? -1, week: run.career?.week ?? 0, xp: run.end.xp, ...(run.daily && { daily: run.daily }), ...(run.twist && { twist: run.twist }) }].slice(-50),
+    history: [...meta.history, { run: run.runNo, path: run.path, friend: run.friend, reason: run.end.reason, day: run.day, level: run.career?.level ?? -1, week: run.career?.week ?? 0, xp: run.end.xp, ...(run.daily && { daily: run.daily }), ...(run.twist && { twist: run.twist }), ...(run.ai && { ai: true }) }].slice(-50),
     daily: withDaily(meta, run),
     recentEvents: [...meta.recentEvents, ...run.seenEvents].slice(-24),
     firstMoveInRun: meta.firstMoveInRun ?? (run.milestones.includes('movedIn') ? run.runNo : null),
@@ -96,6 +96,8 @@ export function migrateRun(raw: unknown): RunState | null {
   if (s.v === 2) Object.assign(s, { v: SAVE_VERSION, log: [], shifts: makeShifts(s), drill: null, asked: [], quiet: 0, practice: 0 })
   s.twist = s.twist && TWIST[s.twist] ? s.twist : null
   s.daily ??= null
+  s.ai ??= false
+  s.drafting ??= false
   s.when ??= {}
   if (!DIFFICULTY[s.difficulty]) s.difficulty = 'standard'
   s.shifts = s.shifts.filter((x) => SHIFT[x])

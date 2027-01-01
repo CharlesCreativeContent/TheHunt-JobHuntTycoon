@@ -23,6 +23,7 @@ export function Title({ open }: { open: (v: View) => void }) {
         ) : (
           <button className="primary" onClick={() => open('new')}>{g.meta.runs ? 'Find another couch' : 'Start the hunt'}</button>
         )}
+        {!g.run && g.meta.wins > 0 && !g.meta.history.some((h) => h.ai) && <p className="plus-note">New Game+ is open: the AI job market</p>}
         {g.parked && <button className="waiting" onClick={() => { swapRuns(); open('game') }}>{name(g.parked)} is waiting</button>}
         {g.run?.daily && !g.parked && <button className="waiting" onClick={() => open('new')}>Find another couch</button>}
         {g.meta.runs > 0 && !g.run?.daily && !g.parked && <button className="waiting" onClick={() => open('daily')}>Daily couch<span>{g.meta.daily[E.dateKey(new Date())] ? 'Played today' : 'New today'}</span></button>}

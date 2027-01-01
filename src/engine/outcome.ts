@@ -1,4 +1,5 @@
 import { COMPANY, MILESTONES, SKILLS } from '../content'
+import { AI_XP } from './ai'
 import * as A2 from './act2'
 import { ACT1_DAYS, addStudy, changeRep, clamp, mainSkill, milestone, mod, toast } from './helpers'
 import { interviewEdge, PLAY_POINTS } from './hiring'
@@ -23,7 +24,7 @@ export function endRun(s: RunState, reason: EndReason) {
   const days = s.act === 1 ? s.day : ACT1_DAYS
   const weeks = s.career ? s.career.week : 0
   const base = Math.floor(days / 3) + weeks + s.challengesDone * 3 + s.milestones.reduce((t, m) => t + MILESTONES[m].xp, 0)
-  s.end = { reason, xp: Math.round(base * 1.32 * (1 + mod(s, 'xp') + s.heat * 0.1)) }
+  s.end = { reason, xp: Math.round(base * 1.32 * (1 + mod(s, 'xp') + s.heat * 0.1 + (s.ai ? AI_XP : 0))) }
   s.phase = 'ended'
   s.event = null
   s.interview = null

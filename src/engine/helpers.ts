@@ -1,5 +1,6 @@
 import { BREAK, FRIEND, LESSONS, MILESTONES, SHIFT } from '../content'
 import { PATHS } from '../content/skills'
+import { DRAFT } from './ai'
 import type { Effect, Meta, ModKey, Mods, RunState, SkillId } from './types'
 
 export const SAVE_VERSION = 3
@@ -25,7 +26,7 @@ export const mod = (s: RunState, k: ModKey) =>
 export const maxEnergy = (s: RunState) => 100 + mod(s, 'energyMax')
 export const routineSlots = (s: RunState) => 1 + mod(s, 'routineSlots')
 export const hasRoutine = (s: RunState, id: RunState['routines']['active'][number]) => s.routines.active.includes(id)
-export const applyBatch = (s: RunState) => 2 + mod(s, 'applyBatch') + (hasRoutine(s, 'templates') ? 2 : 0)
+export const applyBatch = (s: RunState) => 2 + mod(s, 'applyBatch') + (hasRoutine(s, 'templates') ? 2 : 0) + (s.drafting ? DRAFT.batch : 0)
 export const gigPay = (s: RunState) => 38 + mod(s, 'gigPay')
 export const gigEnergy = (s: RunState) => 23 + mod(s, 'gigEnergy')
 /** What one odd job pays and costs today. */

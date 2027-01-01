@@ -152,6 +152,26 @@ export const Sleeping = ({ look, w = 190 }: { look: Look; w?: number }) => (
   </g>
 )
 
+/** A machine's head, drawn to the same size as a person's. */
+export function BotHead({ face = 'calm' }: { face?: Face }) {
+  const glow = face === 'happy' ? '#7ee0c9' : face === 'angry' || face === 'skeptical' ? '#ff9d8a' : '#9fd0ff'
+  return (
+    <g>
+      <path d="M0-34v-10" stroke="#7d8aa0" strokeWidth="4" /><circle className="bot-light" cx="0" cy="-47" r="5" fill={glow} />
+      <rect x="-34" y="-10" width="8" height="20" rx="3" fill="#7d8aa0" /><rect x="26" y="-10" width="8" height="20" rx="3" fill="#7d8aa0" />
+      <rect data-face="" x="-29" y="-34" width="58" height="60" rx="14" fill="#dfe6ef" /><path d="M15-34a14 14 0 0 1 14 14v32a14 14 0 0 1-14 14h-6c8-16 10-42 2-60Z" fill="#1b1030" opacity=".1" />
+      <rect x="-22" y="-22" width="44" height="36" rx="8" fill="#1b2433" />
+      <g className="blink"><g className="glance-about" fill={glow}><rect x="-14" y={face === 'happy' ? -11 : -13} width="8" height={face === 'happy' ? 5 : 10} rx="3" /><rect x="6" y={face === 'happy' ? -11 : -13} width="8" height={face === 'happy' ? 5 : 10} rx="3" /></g></g>
+      <path d={face === 'happy' ? 'M-9 2q9 9 18 0' : face === 'angry' || face === 'skeptical' ? 'M-8 7q8-6 16 0' : 'M-7 5h14'} stroke={glow} strokeWidth="3" strokeLinecap="round" fill="none" />
+    </g>
+  )
+}
+export const BotAvatar = ({ face, size = 52, bg = '#cfe3e6' }: { face?: Face; size?: number; bg?: string }) => (
+  <svg className="avatar" width={size} height={size} viewBox="-42 -130 84 84" aria-hidden="true">
+    <rect x="-42" y="-130" width="84" height="84" fill={bg} /><path d="M-24-46C-24-62-14-64 0-64S24-62 24-46Z" fill="#7d8aa0" /><g transform="translate(0 -84) scale(.86)"><BotHead face={face} /></g>
+  </svg>
+)
+
 /** Head and shoulders in a frame, for contacts and interviewers. */
 export function Avatar({ look, face, size = 52, bg = '#cfe3e6', suit, children }: { look: number | Look; face?: Face; size?: number; bg?: string; suit?: boolean; children?: ReactNode }) {
   const l = typeof look === 'number' ? lookFrom(look) : look

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { FRIEND, PATHS, SKILLS } from '../../content'
-import { DIFFICULTIES, nextFriend, TWISTS, type PathId } from '../../engine'
+import { AI_ERA, AI_XP, DIFFICULTIES, nextFriend, TWISTS, type PathId } from '../../engine'
 import { Page } from '../bits'
 import { Avatar } from '../scenes/Person'
 import { Creator } from './Creator'
@@ -18,6 +18,8 @@ export function NewRun({ onBack, onStart }: { onBack: () => void; onStart: () =>
   const [step, setStep] = useState(g.meta.runs ? STORY.length : 0)
   const [path, setPath] = useState<PathId>('tech')
   const [twist, setTwist] = useState<string | null>(null)
+  // New Game+ is the default after the first win, until the player goes back to classic.
+  const [ai, setAi] = useState(() => g.meta.wins > 0 && (!g.meta.history.some((h) => h.ai) || !!g.meta.history.filter((h) => !h.daily).at(-1)?.ai))
   const [dressing, setDressing] = useState(false)
   const friend = useMemo(() => FRIEND[nextFriend(g.meta, (g.meta.runs + 1) * 7919)], [g.meta])
   if (step < STORY.length) {
@@ -39,6 +41,14 @@ export function NewRun({ onBack, onStart }: { onBack: () => void; onStart: () =>
         <div><h2>You are staying with {friend.name}</h2><p>It is {friend.home}.</p><ul><li>{friend.perk}</li><li>{friend.quirk}</li></ul></div>
       </div>
       <section className="card look-card"><Avatar look={g.settings.look} face="happy" size={76} /><div><h2>This is you</h2><p>Make yourself at home.</p></div><button className="secondary" onClick={() => setDressing(true)}>Change look</button></section>
+      {g.meta.wins > 0 && <>
+        <h2>Which job market?</h2>
+        <div className="paths era" role="group" aria-label="Job market">
+          <button aria-pressed={ai} className={`path${ai ? ' on' : ''}`} onClick={() => setAi(true)}><b>New Game+: {AI_ERA.name}</b><span>Much harder, with new rules. Pays {AI_XP * 100}% more Experience.</span></button>
+          <button aria-pressed={!ai} className={`path${ai ? '' : ' on'}`} onClick={() => setAi(false)}><b>Classic</b><span>The market you already beat.</span></button>
+        </div>
+        {ai && <section className="card"><h2>What has changed</h2><ul className="perks">{AI_ERA.rules.map(([name, text]) => <li key={name}><b>{name}</b><span>{text}</span></li>)}</ul></section>}
+      </>}
       <h2>What work are you looking for?</h2>
       <div className="paths" role="group" aria-label="Career path">
         {(Object.keys(PATHS) as PathId[]).map((id) => (
@@ -60,7 +70,7 @@ export function NewRun({ onBack, onStart }: { onBack: () => void; onStart: () =>
         </div>
       </>}
       {g.meta.wins > 0 && <p className="note">You have made executive {g.meta.wins === 1 ? 'once' : `${g.meta.wins} times`}, so the market is tougher now. Runs pay {g.meta.wins * 10}% more Experience.</p>}
-      <button className="primary wide" onClick={() => { startRun(path, friend.id, twist); onStart() }}>Start day one</button>
+      <button className="primary wide" onClick={() => { startRun(path, friend.id, twist, ai); onStart() }}>Start day one</button>
     </Page>
   )
 }

@@ -1,5 +1,6 @@
 import { COMPANIES, FRIEND_STORIES, FRIENDS, INTERESTS, NAMES, PATHS, SHIFTS, STORY_PARTS } from '../content'
 import { offerBreaks } from './act2'
+import { AI_MODS } from './ai'
 import { DIFFICULTY } from './difficulty'
 import { clamp, DAY_SLOTS, lessonMods, maxEnergy, milestone, mod, SAVE_VERSION, sumMods, WORK_SLOTS } from './helpers'
 import { makeListing } from './hiring'
@@ -8,11 +9,12 @@ import { TWIST } from './twists'
 import { int, pick, sample } from './rng'
 import type { AutomationId, Difficulty, Interest, Meta, PathId, RunState, SkillId } from './types'
 
-export interface RunOptions { difficulty?: Difficulty; twist?: string | null; daily?: string }
+export interface RunOptions { difficulty?: Difficulty; twist?: string | null; daily?: string; /** New Game+. Needs a win. */ ai?: boolean }
 export function newRun(own: Meta, path: PathId, friend: string, seed: number, opts: RunOptions = {}): RunState {
   // A daily run must be the same for everyone, so nothing the player has earned comes along.
   const meta = opts.daily ? { ...newMeta(), runs: own.runs } : own
   const twist = opts.twist ? TWIST[opts.twist] : undefined
+  const ai = !!opts.ai && !opts.daily && meta.wins > 0
   const difficulty = opts.difficulty ?? 'standard'
   const skills = Object.fromEntries(
     ['talk', 'grit', 'code', 'data', 'systems', 'sales', 'finance', 'strategy', 'design', 'writing', 'video'].map((k) => [k, 0]),
@@ -26,8 +28,8 @@ export function newRun(own: Meta, path: PathId, friend: string, seed: number, op
     skills[id] += Math.min(memory, Math.max(0, (meta.bestSkills[id] ?? 0) - skills[id]))
   }
   const s: RunState = {
-    v: SAVE_VERSION, id: `r${meta.runs + 1}-${(seed >>> 0).toString(36)}`, rng: seed | 0, runNo: meta.runs + 1, heat: meta.wins,
-    path, friend, mods: sumMods([lessonMods(meta), DIFFICULTY[difficulty].mods, twist?.mods ?? {}, ...FRIENDS.filter((f) => (meta.stories[f.id] ?? 0) >= STORY_PARTS).map((f) => FRIEND_STORIES[f.id].perk.mods)]), breaks: [], breakChoices: [],
+    v: SAVE_VERSION, id: `r${meta.runs + 1}-${(seed >>> 0).toString(36)}`, rng: seed | 0, runNo: meta.runs + 1, heat: meta.wins, ai, drafting: false,
+    path, friend, mods: sumMods([lessonMods(meta), DIFFICULTY[difficulty].mods, ai ? AI_MODS : {}, twist?.mods ?? {}, ...FRIENDS.filter((f) => (meta.stories[f.id] ?? 0) >= STORY_PARTS).map((f) => FRIEND_STORIES[f.id].perk.mods)]), breaks: [], breakChoices: [],
     act: 1, phase: 'morning', day: 1, slots: 0, nextId: 1,
     cash: 140, energy: 100, morale: 60, patience: 70,
     skills, study: {}, bullets: [{ id: `${main}-${path === 'creative' ? 'care' : path === 'business' ? 'metrics' : 'speed'}`, stretch: false }, { id: 'talk-teamwork', stretch: false }], tone: 'plain',
@@ -51,8 +53,8 @@ export function newRun(own: Meta, path: PathId, friend: string, seed: number, op
   return s
 }
 
-/** Three odd jobs for the day. */
-export const makeShifts = (s: RunState) => sample(s, SHIFTS, 3).map((x) => x.id)
+/** The odd jobs for the day: three, or two once robots take a share. */
+export const makeShifts = (s: RunState) => sample(s, SHIFTS, s.ai ? 2 : 3).map((x) => x.id)
 
 export function addContact(s: RunState, warmth: number, from?: { name: string; company: string; interest: Interest; look: number }) {
   const used = new Set(s.contacts.map((c) => c.name))

@@ -1,4 +1,5 @@
-import { GOALS, NAMES, RIVAL_STYLES } from '../content'
+import { BOT_RIVALS, GOALS, NAMES, RIVAL_STYLES } from '../content'
+import { AI_LAYOFF, AI_PACE } from './ai'
 import { clamp, news, toast } from './helpers'
 import { int, pick, roll, sample } from './rng'
 import type { Career, Member, RunState, SkillId } from './types'
@@ -9,7 +10,9 @@ export const QUARTER = 6
 
 export function makeRival(s: RunState, level: number) {
   const used = new Set([s.career?.rival?.name, ...(s.career?.members ?? []).map((m) => m.name)])
-  return { name: pick(s, NAMES.filter((n) => !used.has(n))), look: int(s, 0, 999), style: pick(s, RIVAL_STYLES).id, perf: int(s, 5, 20) + level * 3, ally: false, asked: false }
+  // The first rival of New Game+ is always a machine. After that, most are.
+  if (s.ai && (level === 0 || roll(s, 0.6))) return { name: pick(s, BOT_RIVALS.filter((n) => !used.has(n))), look: 0, style: 'agent', perf: int(s, 10, 25) + level * 3, ally: false, asked: false, bot: true }
+  return { name: pick(s, NAMES.filter((n) => !used.has(n))), look: int(s, 0, 999), style: pick(s, RIVAL_STYLES.filter((x) => x.id !== 'agent')).id, perf: int(s, 5, 20) + level * 3, ally: false, asked: false }
 }
 export function makeMembers(s: RunState, count: number, keep: Member[] = []): Member[] {
   const out = keep.slice(0, count)
@@ -25,7 +28,7 @@ export const LAYOFF_NOTICE = 3
 /** The chance of losing your job in the coming round. Good standing makes you safe. */
 export const layoffRisk = (s: RunState) => {
   const c = s.career!
-  return clamp((SAFE_STANDING + c.level * 2 - c.standing) * 0.012 + s.heat * 0.03 + 0.02, 0.02, 0.75)
+  return clamp((SAFE_STANDING + c.level * 2 - c.standing) * 0.012 + s.heat * 0.03 + (s.ai ? AI_LAYOFF : 0) + 0.02, 0.02, 0.75)
 }
 const SAFE_STANDING = 72
 export const layoffNear = (c: Career) => c.level < 4 && c.cuts - c.week <= LAYOFF_NOTICE && c.cuts >= c.week
@@ -49,7 +52,7 @@ export function layoffs(s: RunState, c: Career): boolean {
 export function rivalWeek(s: RunState, c: Career) {
   const r = c.rival
   if (!r || r.ally || c.level >= 4) return
-  r.perf = clamp(r.perf + int(s, 8, 15) + c.level * 1.5 + s.heat)
+  r.perf = clamp(r.perf + int(s, 8, 15) + c.level * 1.5 + s.heat + (r.bot ? AI_PACE : 0))
   if (r.perf < 100) {
     if (r.perf >= 75 && !r.warned) {
       r.warned = true
@@ -69,21 +72,23 @@ export function rivalWeek(s: RunState, c: Career) {
 export function faceRival(s: RunState, move: 'befriend' | 'compete') {
   const c = s.career!
   const r = c.rival!
+  // Charm does not work on a machine. Knowing the work does.
+  const edge = r.bot ? Math.max(...PATHS[s.path].skills.map((k) => s.skills[k])) : s.skills.talk
   if (move === 'compete') {
-    const hit = 14 + Math.round(s.skills.talk * 0.8)
+    const hit = 14 + Math.round(edge * 0.8)
     r.perf = clamp(r.perf - hit)
     c.stress = clamp(c.stress + 6)
-    toast(s, `You presented right after ${r.name}, with better charts. Their lead drops ${hit}.`, 'good')
+    toast(s, r.bot ? `You found the number ${r.name} made up, out loud, in the big meeting. Its lead drops ${hit}.` : `You presented right after ${r.name}, with better charts. Their lead drops ${hit}.`, 'good')
     return
   }
   r.asked = true
-  if (roll(s, clamp(0.3 + s.skills.talk * 0.06, 0, 0.85))) {
+  if (roll(s, clamp(0.3 + edge * 0.06, 0, 0.85))) {
     r.ally = true
     c.standing = clamp(c.standing + 4)
-    toast(s, `You asked ${r.name} to lunch, and meant it. They are on your side now.`, 'good')
+    toast(s, r.bot ? `${r.name} reports to you now. It calls you "a fantastic point".` : `You asked ${r.name} to lunch, and meant it. They are on your side now.`, 'good')
   } else {
     r.perf = clamp(r.perf + 6)
-    toast(s, `${r.name} thanks you for lunch, then pitches your idea at 2 p.m.`, 'bad')
+    toast(s, r.bot ? `${r.name} has read your plan to manage it, and improved the plan.` : `${r.name} thanks you for lunch, then pitches your idea at 2 p.m.`, 'bad')
   }
 }
 

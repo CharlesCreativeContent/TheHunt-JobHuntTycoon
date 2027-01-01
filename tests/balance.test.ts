@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import * as E from '../src/engine'
 import type { PathId } from '../src/engine'
 import { pick, rand } from '../src/engine/rng'
-import { EXPERT, playCareer, playRun, randomAction, SENSIBLE } from './bots'
+import { EXPERT, playCareer, playPlus, playRun, randomAction, SENSIBLE } from './bots'
 
 const PATHS: PathId[] = ['tech', 'business', 'creative']
 
@@ -48,3 +48,20 @@ test('each difficulty is easier or harder in the right order, and all can be won
   expect(homes[1]).toBeGreaterThan(homes[2])
   for (let i = 0; i < 9; i++) expect(playCareer(PATHS[i % 3], EXPERT, i + 40, 25, { difficulty: 'tough' }).meta.wins).toBe(1)
 }, 60_000)
+test('New Game+ is clearly harder than a classic run from the same save, and can still be won', () => {
+  const M = 36
+  const [classic, plus] = [false, true].map((ai) => Array.from({ length: M }, (_, i) => playPlus(PATHS[i % 3], EXPERT, i + 1, 12, { ai })))
+  const firstHomes = (all: typeof plus) => all.filter((a) => a.runs[0].act === 2).length / M
+  expect(firstHomes(plus)).toBeLessThan(firstHomes(classic) - 0.2)
+  expect(firstHomes(plus)).toBeGreaterThan(0.2)
+  expect(plus.filter((a) => a.meta.wins > 1).length / M).toBeGreaterThan(0.9)
+}, 60_000)
+test('random play in New Game+ never breaks the state', () => {
+  const won = { ...E.newMeta(), runs: 3, wins: 1 }
+  for (let seed = 1; seed <= 20; seed++) {
+    const r = { rng: seed }
+    let s = E.newRun(won, pick(r, PATHS), 'june', seed, { ai: true })
+    for (let i = 0; i < 1500 && s.phase !== 'ended'; i++) s = E.reduce(s, randomAction(s, r))
+    for (const n of [s.cash, s.energy, s.morale, s.patience, ...Object.values(s.skills)]) expect(Number.isFinite(n) && n >= 0).toBe(true)
+  }
+})

@@ -5,10 +5,11 @@ import type { RunState } from '../../engine'
 import { onVisibility } from '../../platform/lifecycle'
 import { Logo } from '../bits'
 import { play } from '../../platform/audio'
-import { Avatar, type Face } from '../scenes/Person'
+import { Avatar, BotAvatar, type Face } from '../scenes/Person'
 import { dispatch, useGame } from '../store'
 
 const RULES = {
+  bot: { name: 'Talk to the machine', text: 'The bot likes one kind of answer, and its label tells you what it was trained on. Court records? Give it proof. Watch for updates: they change what it wants.' },
   room: { name: 'Read the room', text: 'Watch how the interviewer acts, then pick the reply that suits their mood. Rushed people want it short. Chatty people want a story. Skeptics want proof. Visionaries want the big picture.' },
   star: { name: 'Tell it straight', text: 'Put your story in order: Situation, Task, Action, Result. One card does not belong.' },
   group: { name: 'Group exercise', text: 'Four strangers, one whiteboard. They watch how you treat people, not who wins. Include others, build on ideas, and keep things moving.' },
@@ -56,7 +57,7 @@ export function Interview({ run: s }: { run: RunState }) {
       <header><Logo id={iv.company} /><div><h1 tabIndex={-1}>{iv.title}</h1><p>{COMPANY[iv.company].name}</p></div>{step === 'play' && <span className="count">{round + 1}/{game.rounds.length}</span>}</header>
       {step === 'intro' && (
         <div className="iv-body">
-          <div className="iv-face"><Avatar suit look={look} size={132} bg="#d5deea" /><p>{iv.interviewer}</p></div>
+          <div className="iv-face">{game.kind === 'bot' ? <BotAvatar size={132} bg="#d5deea" /> : <Avatar suit look={look} size={132} bg="#d5deea" />}<p>{iv.interviewer}</p></div>
           <p className="pitch">"{COMPANY[iv.company].pitch}"</p>
           <h2>{RULES[game.kind].name}</h2><p>{RULES[game.kind].text}</p>
           {(game.kind === 'star' || game.kind === 'skill') && <p className="fine">{timed ? 'Each round is timed. You can turn timers off in Settings.' : 'Timers are off.'}</p>}
@@ -64,6 +65,7 @@ export function Interview({ run: s }: { run: RunState }) {
           <button className="corp-btn wide" onClick={() => setStep('play')}>Sit down</button>
         </div>
       )}
+      {step === 'play' && game.kind === 'bot' && <Bot key={round} r={game.rounds[round]} onDone={next} />}
       {step === 'play' && game.kind === 'room' && <Room key={round} r={game.rounds[round]} look={look} who={iv.interviewer} onDone={next} />}
       {step === 'play' && game.kind === 'group' && <Group key={round} r={game.rounds[round]} onDone={next} />}
       {step === 'play' && game.kind === 'star' && <Star key={round} r={game.rounds[round]} timed={timed} onDone={next} />}
@@ -92,6 +94,21 @@ function Room({ r, look, who, onDone }: { r: E.RoomRound; look: number; who: str
         {r.replies.map((x) => <button key={x.style} disabled={!!pick} className={pick ? (E.scoreReply(r.mood, x.style) === 1 ? 'right' : x.style === pick ? (p ? 'okay' : 'wrong') : '') : ''} onClick={() => { const v = E.scoreReply(r.mood, x.style); setPick(x.style); play(v === 1 ? 'good' : v ? 'tap' : 'bad') }}><small>{STYLES[x.style]}</small>{x.text}</button>)}
       </div>
       {pick && <div className="after" role="status"><p>{p === 1 ? 'Perfect read.' : p ? 'Close enough.' : 'That did not land.'} The mood was {MOODS[r.mood].name.toLowerCase()}.</p><button className="corp-btn" autoFocus onClick={() => onDone(p)}>Next</button></div>}
+    </div>
+  )
+}
+function Bot({ r, onDone }: { r: E.BotRound; onDone: (p: number) => void }) {
+  const [pick, setPick] = useState<E.Style | null>(null)
+  const p = pick ? E.scoreReply(r.mood, pick) : 0
+  return (
+    <div className="iv-body">
+      <div className="iv-face"><BotAvatar face={!pick ? 'calm' : p === 1 ? 'happy' : p ? 'calm' : 'skeptical'} size={120} bg="#d5deea" /></div>
+      <p className={`bot-label${r.updated ? ' new' : ''}`}><b>{r.updated ? 'Just updated to' : 'Version'} {r.version}</b><span>{r.tell}</span></p>
+      <p className="bubble">{r.question}</p>
+      <div className="replies">
+        {r.replies.map((x) => <button key={x.style} disabled={!!pick} className={pick ? (E.scoreReply(r.mood, x.style) === 1 ? 'right' : x.style === pick ? (p ? 'okay' : 'wrong') : '') : ''} onClick={() => { const v = E.scoreReply(r.mood, x.style); setPick(x.style); play(v === 1 ? 'good' : v ? 'tap' : 'bad') }}><small>{STYLES[x.style]}</small>{x.text}</button>)}
+      </div>
+      {pick && <div className="after" role="status"><p>{p === 1 ? 'Human match: 98%.' : p ? 'Human match: 54%.' : 'Human match: 3%. It thinks you are a lamp.'} This version likes: {STYLES[MOODS[r.mood].best].toLowerCase()}.</p><button className="corp-btn" autoFocus onClick={() => onDone(p)}>Next</button></div>}
     </div>
   )
 }

@@ -61,7 +61,7 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
   const pose = fx.pose
   const friendFace: Face = s.patience > 65 ? 'happy' : s.patience > 40 ? 'calm' : s.patience > 18 ? 'skeptical' : 'angry'
   const tip = g.settings.guide ? coach(s) : null
-  const lead = c?.rival && !c.rival.ally ? { look: c.rival.look, face: (c.rival.perf >= 75 ? 'happy' : 'skeptical') as Face } : null
+  const lead = c?.rival && !c.rival.ally ? { look: c.rival.look, bot: c.rival.bot, face: (c.rival.perf >= 75 ? 'happy' : 'skeptical') as Face } : null
   const mood: Face = low ? 'tired' : (c ? c.stress < 30 : s.morale > 75) ? 'happy' : 'calm'
   const felt = fx.feeling && FELT[fx.feeling.kind]
   const alerts = s.apps.filter((a) => a.status === 'offer' || E.interviewOpen(s, a)).length

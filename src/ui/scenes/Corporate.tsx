@@ -1,4 +1,4 @@
-import { Head, lookFrom, Seated, Standing } from './Person'
+import { BotHead, Head, lookFrom, Seated, Standing } from './Person'
 import { Notes, Plant, Window } from './parts'
 import type { SceneProps, View } from './Scene'
 
@@ -29,7 +29,8 @@ export function Corporate(p: SceneProps & { view: View }) {
       {p.place === 'cubicle' && (
         <>
           <Peek x={70} y={85} look={41} face="tired" /><Peek x={128} y={87} look={87} face="rushed" />
-          {p.rival && <Peek x={318} y={81} look={p.rival.look} face={p.rival.face} tall />}
+          {p.rival?.bot && <g className="peek"><g transform="translate(318 81) scale(.72)"><BotHead face={p.rival.face} /></g></g>}
+          {p.rival && !p.rival.bot && <Peek x={318} y={81} look={p.rival.look} face={p.rival.face} tall />}
           <rect x={v.left} y="98" width={v.w} height="110" fill="#8595a8" /><rect x={v.left} y="98" width={v.w} height="9" fill="#64748a" /><path d="M200 107v100M28 107v100M372 107v100" stroke="#74849a" strokeWidth="5" />
           {Array.from({ length: Math.ceil(v.w / 14) }, (_, i) => <path key={i} d={`M${v.left + i * 14} 107v100`} stroke="#fff" opacity=".05" strokeWidth="5" />)}
           <g transform="translate(-4 24)"><rect x="48" y="92" width="70" height="48" fill="#fff" /><path d="M56 130l14-13 11 7 26-22" stroke="#d9573f" strokeWidth="3.500" fill="none" /><path d="M100 101h8v8" stroke="#d9573f" strokeWidth="3.500" fill="none" /></g>
@@ -42,7 +43,8 @@ export function Corporate(p: SceneProps & { view: View }) {
           <Window x={-4} y={22} w={116} h={100} time={time} weather={weather} />
           <rect x="252" y="20" width="152" height="188" fill="#d8e6ed" />
           {team.slice(0, 4).map((l, i) => <g key={i} transform={`translate(${272 + i * 32} ${214 - (i % 2) * 6}) scale(.68)`}><Standing look={lookFrom(l)} face={i % 2 ? 'calm' : 'happy'} item={(['mug', 'folder', 'phone', null] as const)[i % 4]} /></g>)}
-          {!team.length && p.rival && <g transform="translate(330 214) scale(.72)"><Standing look={lookFrom(p.rival.look)} face={p.rival.face} item="folder" /></g>}
+          {p.rival?.bot && <g transform="translate(284 112) scale(.6)"><path d="M0 20v46M-22 68h44" stroke="#7d8aa0" strokeWidth="9" strokeLinecap="round" /><BotHead face={p.rival.face} /></g>}
+          {!team.length && p.rival && !p.rival.bot && <g transform="translate(330 214) scale(.72)"><Standing look={lookFrom(p.rival.look)} face={p.rival.face} item="folder" /></g>}
           <rect x="252" y="20" width="152" height="188" fill="#bfe0ec" opacity=".28" /><path d="M262 190 330 24h20L282 190Z" fill="#fff" opacity=".22" /><path d="M252 20h152M252 208V20M328 20v188" stroke="#eef3f6" strokeWidth="6" /><rect x="260" y="30" width="62" height="17" fill="#fff" /><T x={291} y={42} size={9.5}>YOUR TEAM</T>
           <Notes x={122} y={84} n={p.notes ?? 0} />
         </>

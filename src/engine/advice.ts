@@ -15,7 +15,7 @@ export function advice(s: RunState): string {
     if (c.stress > 70) return 'Stress is the danger now. Spend evenings resting before burnout ends the run.'
     if (c.standing < 25) return 'Your standing is low. Get coffee with someone important before they "restructure".'
     if (layoffNear(c) && layoffRisk(s) > 0.15) return `Layoffs are close, and your risk is ${Math.round(layoffRisk(s) * 100)}%. Coffee with a boss lowers it.`
-    if (c.rival && !c.rival.ally && c.rival.perf >= 75 && s.phase === 'day') return `${c.rival.name} is about to take your promotion. Outshine them, or win them over.`
+    if (c.rival && !c.rival.ally && c.rival.perf >= 75 && s.phase === 'day') return `${c.rival.name} is about to take your promotion. ${c.rival.bot ? 'Outshine it, or take charge of it.' : 'Outshine them, or win them over.'}`
     if (!c.project && s.phase === 'day') return 'Pick a project. Bigger ones earn more performance but need more weeks.'
     if (!promotionBlockers(s).length) return s.phase === 'night' ? 'You are ready for the next title. Rest up and ask next week.' : 'You are ready. Ask for the promotion.'
     if (c.members.length && !c.delegating && s.phase === 'day') return 'You cannot do it all now. Delegate, and keep an eye on team morale.'
@@ -43,6 +43,7 @@ export function advice(s: RunState): string {
   const best = Math.max(...s.listings.map((l) => resumeMatch(s, l).score))
   if (best < 0.45) return 'Nothing fits your resume well. Apply to the best match, and fix the resume tonight.'
   if (s.cash < 40) return 'Money is tight. A gig keeps food on the table.'
+  if (s.ai) return 'Read before you apply. Some of these jobs are not real, and a contact who works there can tell you.'
   return 'Apply to your best matches. You will hear back in 1 to 3 days.'
 }
 

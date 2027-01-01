@@ -1,3 +1,4 @@
+import { AI_BAR } from './ai'
 import { BREAKS, COMPANIES, COMPANY, PATHS, PROJECTS } from '../content'
 import { clamp, milestone, mod, news, toast } from './helpers'
 import { makeInterview } from './hiring'
@@ -109,7 +110,7 @@ export function promotionEdge(s: RunState, hop = false) {
     { label: 'Stress', value: -Math.round(c.stress / 14), tip: 'Rest before you ask.' },
     { label: 'Perks', value: mod(s, 'interview') },
   ].filter((x) => x.value !== 0)
-  return { parts, total: parts.reduce((t, x) => t + x.value, 0), need: p.mark + (hop ? 4 : 0) + s.heat * 3 }
+  return { parts, total: parts.reduce((t, x) => t + x.value, 0), need: p.mark + (hop ? 4 : 0) + s.heat * 3 + (s.ai ? AI_BAR.later : 0) }
 }
 
 export function beginPromotion(s: RunState, hop: boolean) {

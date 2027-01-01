@@ -47,6 +47,8 @@ export interface GameEvent {
   title: string
   text: string
   choices: Choice[]
+  /** Only in New Game+. */
+  ai?: true
 }
 
 export interface Listing {
@@ -59,6 +61,8 @@ export interface Listing {
   pay: number // per day worked
   expires: number
   referral: boolean
+  /** New Game+: the job does not exist. */
+  ghost?: boolean
 }
 export type AppStatus = 'sent' | 'interview' | 'offer' | 'rejected' | 'ghosted' | 'declined' | 'hired'
 export interface Application {
@@ -79,6 +83,8 @@ export interface Application {
   prep?: MiniGame
   /** Points carried into the final from a strong first round. */
   lift?: number
+  /** Written by an AI. */
+  drafted?: boolean
 }
 
 export interface Contact {
@@ -118,13 +124,16 @@ export interface Networking {
   guests: Guest[]
 }
 
-export type GameKind = 'room' | 'star' | 'skill' | 'group'
+export type GameKind = 'bot' | 'room' | 'star' | 'skill' | 'group'
 export type Style = 'concise' | 'story' | 'evidence' | 'buzz'
 export interface RoomRound { mood: string; tell: string; question: string; replies: { style: Style; text: string }[] }
 export interface StarRound { prompt: string; cards: { part: string; text: string }[] }
 export interface QuizRound { prompt: string; code?: string; options: string[]; answer: number; why: string }
 export interface GroupRound { speaker: string; look: number; line: string; replies: { text: string; value: number }[]; why: string }
+/** An interview with a bot. It likes one style until it updates itself. `mood` is the key into MOODS. */
+export interface BotRound { mood: string; tell: string; version: string; updated: boolean; question: string; replies: { style: Style; text: string }[] }
 export type MiniGame =
+  | { kind: 'bot'; rounds: BotRound[] }
   | { kind: 'group'; rounds: GroupRound[] }
   | { kind: 'room'; rounds: RoomRound[] }
   | { kind: 'star'; rounds: StarRound[] }
@@ -170,6 +179,8 @@ export interface Rival {
   ally: boolean
   asked: boolean
   warned?: boolean
+  /** New Game+: an AI, which is managed and not befriended. */
+  bot?: boolean
 }
 export type NegotiationMove = 'quiet' | 'evidence' | 'ask10' | 'ask20' | 'ask30' | 'done'
 export interface Negotiation {
@@ -222,6 +233,10 @@ export interface RunState {
   rng: number
   runNo: number
   heat: number
+  /** New Game+: a run in the AI job market. */
+  ai: boolean
+  /** New Game+: an AI writes your applications. */
+  drafting: boolean
   path: PathId
   friend: string
   mods: Mods // from lessons and friend, fixed for the run
@@ -301,6 +316,7 @@ export type Action =
   | { type: 'apply'; listing: number }
   | { type: 'gig'; shift?: string }
   | { type: 'applyBest' }
+  | { type: 'toggleDrafting' }
   | { type: 'prep'; listing: number }
   | { type: 'finishDrill'; right: boolean }
   | { type: 'viewApartments' }
@@ -362,6 +378,8 @@ export interface DailyResult { score: number; reason: EndReason; level: number; 
 export interface RunRecord {
   daily?: string
   twist?: string
+  /** A New Game+ run. */
+  ai?: boolean
   run: number
   path: PathId
   friend: string

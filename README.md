@@ -41,6 +41,17 @@ npm run dev
 
 Everything can be played by touch, keyboard, or controller. `platform/input.ts` moves focus between whatever controls are on screen, so new screens work without extra code. Put answers in `.choices` or `.replies` to give them number keys. Text size, contrast, motion, and animation speed are attributes on the root element, set in `ui/comfort.ts`.
 
+### New Game+
+
+Reaching executive opens the AI job market. It is a flag on the run (`ai`), chosen on the new run screen and selected by default until the player goes back to classic. Its numbers are in `engine/ai.ts` and its writing is in `content/ai.ts`.
+
+- **Fake listings:** a quarter of the board. Each uses a blurb from `GHOST_BLURBS`, and no real one does. A contact at the company also gives it away.
+- **Screener and AI writing:** both are parts of the reply chance, so the "Why?" panel explains them.
+- **Bot interviews:** the first round. A label hints at the style the bot likes, and one update changes it.
+- **At work:** AI rivals, riskier layoffs, and standing that fades faster.
+
+Bots play it with `playPlus` in `tests/bots.ts`, from the save of someone who has just won. Experts find a home on 35 to 48% of first tries, against 80 to 92% for a classic run from the same save. Typical players manage 13 to 20%, against 58 to 66%. Everyone wins within 12 tries.
+
 ### Daily couch and twists
 
 `engine/daily.ts` turns a date into the same starting run for everyone, without a server. Adding a friend, twist, shift, or company changes past days, so expect old results to stop being comparable after a content update. Twists are data in `engine/twists.ts`.

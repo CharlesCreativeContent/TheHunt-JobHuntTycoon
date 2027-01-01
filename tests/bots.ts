@@ -4,7 +4,7 @@ import * as E from '../src/engine'
 import { rand, pick } from '../src/engine/rng'
 import type { Action, Meta, PathId, RunState } from '../src/engine'
 
-export interface Style { name: string; play: [number, number]; savvy: number }
+export interface Style { name: string; play: [number, number]; savvy: number; /** Lets an AI write, in New Game+. */ drafts?: boolean }
 /** `play` is the range of mini-game scores. `savvy` is how well it plans, from 0 to 1. */
 export const SENSIBLE: Style = { name: 'sensible', play: [0.35, 0.85], savvy: 0.5 }
 export const EXPERT: Style = { name: 'expert', play: [0.75, 1], savvy: 1 }
@@ -73,6 +73,7 @@ export function decide(s: RunState, st: Style, r: R): Action {
       if (apt) return { type: 'signLease', apartment: apt.id }
     }
   }
+  if (st.drafts && s.ai && !c && !s.drafting && s.phase === 'day' && !s.applyCredit) return { type: 'toggleDrafting' }
   if (s.phase === 'day') {
     if (s.slots <= 0) return { type: 'goHome' }
     if (c) {
@@ -96,8 +97,11 @@ export function decide(s: RunState, st: Style, r: R): Action {
     if (s.job && !s.apartments.length && s.cash > 850) return { type: 'viewApartments' }
     if (s.job || s.cash < 30) return gig()
     const open = s.apps.filter((a) => a.status === 'sent' || a.status === 'interview').length
-    const ranked = [...s.listings].sort((a, b) => E.resumeMatch(s, b).score - E.resumeMatch(s, a).score)
-    if (ranked.length && (s.applyCredit > 0 || (open < 6 && ranked.length >= 2 && s.energy >= 8))) return savvy || rand(r) < 0.6 ? { type: 'applyBest' } : { type: 'apply', listing: pick(r, s.listings).id }
+    // A careful reader skips the fake jobs, so they apply one at a time.
+    const real = s.listings.filter((l) => !l.ghost)
+    const reads = s.ai && savvy
+    const ranked = (reads ? real : [...s.listings]).sort((a, b) => E.resumeMatch(s, b).score - E.resumeMatch(s, a).score)
+    if (ranked.length && (s.applyCredit > 0 || (open < 6 && ranked.length >= 2 && s.energy >= 8))) return reads ? { type: 'apply', listing: ranked[0].id } : savvy || rand(r) < 0.6 ? { type: 'applyBest' } : { type: 'apply', listing: pick(r, s.listings).id }
     if (s.day === s.networkingDay && s.energy >= 12 && s.cash > 30 && rand(r) < 0.6) return { type: 'network' }
     if (open < 4 && !ranked.length && s.energy >= 5) return { type: 'browse' }
     if (s.energy >= E.gigEnergy(s) + (savvy ? 12 : 0)) return gig()
@@ -129,6 +133,18 @@ export function decide(s: RunState, st: Style, r: R): Action {
   return { type: 'study', skill: savvy ? weakest : pick(r, [...main, 'talk' as const]), deep: s.energy >= 35 && rand(r) < 0.4 + st.savvy * 0.6 }
 }
 
+/** Career after career in the AI job market, starting from the save of someone who has just won. */
+export function playPlus(path: PathId, st: Style, seed: number, maxRuns = 12, opts: Parameters<typeof E.newRun>[4] = {}) {
+  let { meta } = playCareer(path, EXPERT, seed)
+  const r = { rng: seed ^ 0x7654321 }
+  const runs: RunState[] = []
+  while (runs.length < maxRuns && meta.wins === 1) {
+    const s = playRun(meta, path, st, seed * 6007 + runs.length * 50021, { ai: true, ...opts })
+    runs.push(s)
+    meta = spendXp(E.recordRun(meta, s), r)
+  }
+  return { meta, runs }
+}
 /** Roughly how many taps an action takes on a phone, mini-games included. */
 export function taps(s: RunState, a: Action): number {
   if (a.type === 'finishInterview') return s.interview ? 2 + (s.interview.game.kind === 'star' ? 6 : 2) * s.interview.game.rounds.length : 0
@@ -167,7 +183,7 @@ export function randomAction(s: RunState, r: R): Action {
   const g = s.networking ? Math.floor(rand(r) * s.networking.guests.length) : 0
   return pick<Action>(r, [
     { type: 'pickBreak', id: s.breakChoices[0] ?? '' }, { type: 'choose', index: Math.floor(rand(r) * 2) }, { type: 'startDay' }, { type: 'goHome' }, { type: 'sleep' },
-    { type: 'browse' }, { type: 'apply', listing: l }, { type: 'gig' }, { type: 'applyBest' }, { type: 'prep', listing: app }, { type: 'finishDrill', right: rand(r) < 0.5 }, { type: 'viewApartments' }, { type: 'signLease', apartment: s.apartments[0]?.id ?? 0 }, { type: 'enterAct2' },
+    { type: 'browse' }, { type: 'apply', listing: l }, { type: 'gig' }, { type: 'applyBest' }, { type: 'toggleDrafting' }, { type: 'prep', listing: app }, { type: 'finishDrill', right: rand(r) < 0.5 }, { type: 'viewApartments' }, { type: 'signLease', apartment: s.apartments[0]?.id ?? 0 }, { type: 'enterAct2' },
     { type: 'startInterview', listing: app }, { type: 'finishInterview', score: rand(r) }, { type: 'acceptOffer', listing: app }, { type: 'declineOffer', listing: app }, { type: 'haggle', listing: app },
     { type: 'negotiate', move: pick(r, ['quiet', 'evidence', 'ask10', 'ask20', 'ask30', 'done'] as const) }, { type: 'finishStory', choice: Math.floor(rand(r) * 2) }, { type: 'rival', move: pick(r, ['befriend', 'compete'] as const) }, { type: 'chooseGoal', index: Math.floor(rand(r) * 3) },
     { type: 'network' }, { type: 'chat', guest: g, topic: s.networking?.guests[g].topics[Math.floor(rand(r) * 3)] ?? 'music' }, { type: 'leaveNetworking' },

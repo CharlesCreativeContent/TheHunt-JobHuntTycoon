@@ -17,7 +17,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'skill6', name: 'Getting good', text: 'Raise any skill to 6', tickets: 2, test: (r) => !!r && Object.values(r.skills).some((v) => v >= 6) },
   { id: 'skill10', name: 'Ten thousand hours', text: 'Raise any skill to 10', tickets: 5, test: (r) => !!r && Object.values(r.skills).some((v) => v >= 10) },
   { id: 'recruiters', name: 'On the list', text: 'Finish 3 recruiter challenges in one run', tickets: 3, test: (r) => (r?.challengesDone ?? 0) >= 3 },
-  { id: 'ally', name: 'Two lunches', text: 'Win over a rival', tickets: 3, test: (r) => !!r?.career?.rival?.ally },
+  { id: 'ally', name: 'Two lunches', text: 'Win over a rival', tickets: 3, test: (r) => !!r?.career?.rival?.ally && !r.career.rival.bot },
   { id: 'review', name: 'Exceeds expectations', text: 'Meet 3 quarterly goals in one run', tickets: 4, test: (r) => (r?.career?.goalsMet ?? 0) >= 3 },
   { id: 'loft', name: 'A view', text: 'Move into the loft', tickets: 4, test: (r) => (r?.career?.home ?? 0) >= 3 },
   { id: 'manager', name: 'Has a team', text: 'Become a manager', tickets: 4, test: has('level2') },
@@ -30,6 +30,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'paths', name: 'Generalist', text: 'Move in on all three career paths', tickets: 8, test: (_, m) => new Set(m.history.filter((h) => h.level >= 0).map((h) => h.path)).size >= 3 },
   { id: 'daily', name: 'Same couch, everyone', text: 'Finish a daily couch', tickets: 2, test: (_, m) => Object.keys(m.daily).length > 0 },
   { id: 'twist', name: 'Plot twist', text: 'Move in during a run with a twist', tickets: 4, test: (r) => !!r?.twist && r.milestones.includes('movedIn') },
+  { id: 'handmade', name: 'Handmade', text: 'New Game+: land a job without AI writing', tickets: 5, test: (r) => !!r?.ai && r.apps.some((a) => a.status === 'hired') && !r.apps.some((a) => a.drafted) },
+  { id: 'supervisor', name: 'It reports to you', text: 'New Game+: take charge of an AI rival', tickets: 4, test: (r) => !!r?.career?.rival?.bot && r.career.rival.ally },
+  { id: 'human', name: 'Human resources', text: 'New Game+: reach executive', tickets: 15, test: (r) => !!r?.ai && r.end?.reason === 'executive' },
   { id: 'tenruns', name: 'Seasoned', text: 'Finish 10 runs', tickets: 5, test: (_, m) => m.runs >= 10 },
 ]
 export const ACHIEVEMENT = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a])) as Record<string, Achievement>

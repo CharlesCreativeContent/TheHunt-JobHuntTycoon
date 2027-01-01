@@ -30,6 +30,8 @@ export function Ending({ run, onNext }: { run: RunState; onNext: (lesson: string
       <div className="story-text ending">
         <h1>{COPY[end.reason].title}</h1>
         <p>{COPY[end.reason].text(FRIEND[run.friend].name)}</p>
+        {win && run.ai && <p>An AI wrote your farewell card. It got your name wrong. Every person in the building signed it anyway.</p>}
+        {win && !run.ai && !run.daily && <section className="card plus"><h2>New Game+ is open</h2><p>Years later, the hunt starts again, and the machines got there first. Your next run can take on the AI job market: fake listings, bot interviewers, and rivals that never sleep.</p></section>}
         {best && <p className="best">Your best run yet</p>}
         <p className="reached">{c ? `You reached ${PATHS[run.path].ladder[c.level]} in ${c.week} weeks.` : `You made it to day ${run.day} with $${run.cash} saved${run.job ? ' and a job' : ''}.`}</p>
         <section className="look-back">

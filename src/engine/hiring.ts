@@ -1,4 +1,5 @@
-import { GROUP, BLURBS, BULLET, COMPANIES, COMPANY, INTERVIEWERS, MOODS, NAMES, PATHS, QUESTIONS, QUIZ, SKILLS, STORIES } from '../content'
+import { BOT_INTERVIEWERS, BOT_TELLS, GHOST_BLURBS, GROUP, BLURBS, BULLET, COMPANIES, COMPANY, INTERVIEWERS, MOODS, NAMES, PATHS, QUESTIONS, QUIZ, SKILLS, STORIES } from '../content'
+import { AI_BAR, DRAFT, GHOST_SHARE, SCREENER } from './ai'
 import { changeRep, clamp, milestone, mod } from './helpers'
 import { int, pick, roll, sample, shuffle } from './rng'
 import type { Application, GameKind, InterviewState, Listing, MiniGame, PathId, RunState, Style } from './types'
@@ -12,16 +13,18 @@ export function makeListing(s: RunState, company?: string, referral = false): Li
     { skill: a, level: 2 + hard + (s.heat > 1 ? 1 : 0) },
     { skill: roll(s, 0.35) ? ('talk' as const) : b, level: 2 + (hard > 1 ? 1 : 0) },
   ]
+  const ghost = s.ai && !referral && roll(s, GHOST_SHARE)
   return {
     id: s.nextId++,
     company: c.id,
     title: pick(s, path.titles),
-    blurb: pick(s, BLURBS),
+    blurb: pick(s, ghost ? GHOST_BLURBS : BLURBS),
     reqs,
     trait: pick(s, ['metrics', 'teamwork', 'speed', 'care'] as const),
     pay: Math.round((74 + hard * 9 + int(s, -3, 5)) * c.pay),
     expires: s.day + int(s, 4, 7),
     referral,
+    ...(ghost && { ghost }),
   }
 }
 
@@ -55,6 +58,8 @@ export function replyParts(s: RunState, l: Listing, match: number): Part[] {
     { label: 'Reputation there', value: (s.rep[l.company] ?? 0) * 0.004, tip: 'It grows when you meet their people and show up on time.' },
     { label: 'Referral', value: l.referral ? 0.3 : 0 },
     { label: 'Perks', value: mod(s, 'reply') },
+    { label: match >= SCREENER.fit ? 'The AI screener likes you' : 'The AI screener', value: !s.ai ? 0 : match >= SCREENER.fit ? SCREENER.pass : SCREENER.fail, tip: `It wants a resume fit of ${SCREENER.fit * 100}% or more. Match the skills, trait, and tone.` },
+    { label: 'Written by AI, like the rest', value: s.drafting ? DRAFT.reply : 0, tip: 'Write your own for a better chance.' },
     { label: 'The pile of other applicants', value: -PILE - s.heat * 0.03 },
   ].filter((p) => p.value !== 0)
 }
@@ -69,7 +74,8 @@ export function sendApplication(s: RunState, l: Listing, auto = false): Applicat
     listing: l, status: 'sent', match, auto, round: 1,
     lies: s.bullets.filter((b) => b.stretch).length,
     day: s.day + int(s, 1, 3),
-    willReply: roll(s, replyChance(s, l, match, auto)),
+    willReply: roll(s, replyChance(s, l, match, auto)) && !l.ghost,
+    ...(s.drafting && { drafted: true }),
     haggled: false,
     note: auto ? 'Sent by script' : 'Sent',
   }
@@ -96,6 +102,20 @@ function draw<T>(s: RunState, name: string, pool: readonly T[], n: number): T[] 
 }
 
 export function makeGame(s: RunState, kind: GameKind, path: PathId, rounds = 3): MiniGame {
+  if (kind === 'bot') {
+    // The same bot for a while, then an update changes what it likes.
+    const [before, after] = sample(s, Object.keys(MOODS), 2)
+    const tells = [pick(s, BOT_TELLS[before]), pick(s, BOT_TELLS[after])]
+    const change = int(s, 1, 3)
+    const version = int(s, 2, 9)
+    return {
+      kind,
+      rounds: draw(s, 'room', QUESTIONS, 4).map(({ q, a }, i) => {
+        const late = i >= change
+        return { mood: late ? after : before, tell: tells[late ? 1 : 0], version: `${version}.${late ? 1 : 0}`, updated: i === change, question: q, replies: shuffle(s, Object.keys(a) as Style[]).map((style) => ({ style, text: a[style] })) }
+      }),
+    }
+  }
   if (kind === 'room') {
     return {
       kind,
@@ -139,11 +159,11 @@ export const scoreReply = (mood: string, style: Style) => (MOODS[mood].best === 
 export const scoreStar = (order: string[]) => ['S', 'T', 'A', 'R'].filter((p, i) => order[i] === p).length / 4
 
 export function makeInterview(s: RunState, target: InterviewState['target'], company: string, title: string, kind: GameKind, game?: MiniGame): InterviewState {
-  return { target, company, title, interviewer: pick(s, INTERVIEWERS), game: game ?? makeGame(s, kind, s.path) }
+  return { target, company, title, interviewer: pick(s, (game?.kind ?? kind) === 'bot' ? BOT_INTERVIEWERS : INTERVIEWERS), game: game ?? makeGame(s, kind, s.path) }
 }
 
-/** First rounds read the room. Finals ask for a story or test the work. */
-export const pickKind = (s: RunState, app: Application): GameKind => (app.round === 1 ? 'room' : roll(s, 0.5) ? 'star' : 'skill')
+/** First rounds read the room, or the bot in New Game+. Finals ask for a story or test the work. */
+export const pickKind = (s: RunState, app: Application): GameKind => (app.round === 1 ? (s.ai ? 'bot' : 'room') : roll(s, 0.5) ? 'star' : 'skill')
 
 /** Everything that decides a job interview besides how well you played it. */
 export function interviewEdge(s: RunState, app: Application) {
@@ -157,10 +177,11 @@ export function interviewEdge(s: RunState, app: Application) {
     { label: 'Interview practice', value: Math.min(PRACTICE.max, s.practice * PRACTICE.each), tip: 'Every interview makes the next one easier, even a bad one.' },
     { label: 'You did your homework', value: app.prep ? PREP_POINTS : 0 },
     { label: 'Strong first round', value: app.lift ?? 0 },
+    { label: 'You sound like an AI', value: app.drafted ? DRAFT.interview : 0, tip: 'Write your own application next time.' },
     { label: 'Perks', value: mod(s, 'interview') },
     { label: 'Referral', value: l.referral ? 5 : 0 },
   ].filter((p) => p.value !== 0)
-  return { parts, total: parts.reduce((t, p) => t + p.value, 0), need: BAR + (app.round === 2 ? 6 : -3) + COMPANY[l.company].tough + s.heat * 3 }
+  return { parts, total: parts.reduce((t, p) => t + p.value, 0), need: BAR + (app.round === 2 ? 6 : -3) + COMPANY[l.company].tough + s.heat * 3 + (s.ai ? (app.round === 1 ? AI_BAR.first : AI_BAR.later) : 0) }
 }
 export const PLAY_POINTS = 42
 export const PREP_POINTS = 5

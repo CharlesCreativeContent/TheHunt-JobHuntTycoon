@@ -555,6 +555,74 @@ async function dailyCouch() {
   await b.ctx.close()
 }
 
+/** Winning opens the AI job market. Plays its new parts, from the choice of market to a machine for a rival. */
+async function newGamePlus() {
+  const meta = { ...E.newMeta(), runs: 4, wins: 1, firstMoveInRun: 3 }
+  const a = await open(PHONE, { meta })
+  await a.shot('plus-title')
+  await a.click('Find another couch')
+  await a.page.getByText('What has changed').scrollIntoViewIfNeeded()
+  await a.shot('plus-new')
+  await a.click('Start day one')
+  assert.equal((await a.save('run')).ai, true)
+  await a.ctx.close()
+  for (const size of [PHONE, { width: 320, height: 568 }, { width: 1280, height: 800 }]) {
+    const s = E.newRun(meta, 'tech', 'sam', 11, { ai: true })
+    Object.assign(s, { phase: 'day', slots: 3, breakChoices: [], day: 9, story: { base: 3, seen: 0 } })
+    for (const k in s.skills) s.skills[k as E.SkillId] = 8
+    s.listings = Array.from({ length: 3 }, () => E.makeListing(s))
+    s.listings.forEach((l, i) => { l.ghost = i < 2; l.company = ['crumbly', E.makeListing(s).company, E.makeListing(s).company][i]; if (i < 2) l.blurb = 'This posting helps investors feel that we are growing.' })
+    s.contacts = [{ id: 900, name: 'Ana Ruiz', company: 'crumbly', interest: 'music', warmth: 2, usedDay: -9, look: 4 }]
+    const app = E.sendApplication(s, { ...E.makeListing(s), company: 'crumbly' })
+    Object.assign(app, { status: 'interview', day: 10, prep: E.makeGame(s, 'bot', 'tech') })
+    const b = await open(size, { run: s, meta })
+    await b.click(/Continue/)
+    await b.shot('plus-today')
+    await b.click(/^Jobs/)
+    await b.click(/^AI writing: off/)
+    assert.equal((await b.save('run')).drafting, true)
+    await b.page.getByText('"That job is not real."').first().scrollIntoViewIfNeeded()
+    await b.shot('plus-jobs')
+    await b.click(/Go to the interview/)
+    await b.shot('plus-bot-intro')
+    await b.click('Sit down')
+    for (const r of (await b.save('run')).interview.game.rounds as E.BotRound[]) {
+      await b.page.getByText(r.tell).waitFor()
+      await b.page.getByText(r.replies.find((x) => E.scoreReply(r.mood, x.style) === 1)!.text).click()
+      if (r.updated) await b.shot('plus-bot')
+      await b.page.locator('.after button').click()
+    }
+    await b.click('Hear the decision')
+    assert.equal((await b.save('run')).apps[0].round, 2)
+    await b.ctx.close()
+  }
+  // At work: the machine wants your promotion. Then winning a classic run opens all of this.
+  for (const level of [0, 2]) {
+    const m = E.newRun(meta, 'tech', 'sam', 11, { ai: true })
+    m.job = { listing: m.listings[0], startDay: 1, owed: 0 }
+    E.enterAct2(m, { id: 1, name: 'Studio', quirk: '', deposit: 1, rent: 100, calm: 0 })
+    Object.assign(m, { phase: 'day', slots: 3, breakChoices: [] })
+    m.career!.level = level
+    for (const k in m.skills) m.skills[k as E.SkillId] = 9
+    const c = await open(PHONE, { run: m, meta })
+    await c.click(/Continue/)
+    await c.page.getByRole('button', { name: /Outshine it/ }).scrollIntoViewIfNeeded()
+    await c.shot(`plus-rival${level}`)
+    await c.click(/Outshine it/)
+    await c.ctx.close()
+  }
+  const w = base()
+  w.job = { listing: w.listings[0], startDay: 1, owed: 0 }
+  E.enterAct2(w, { id: 1, name: 'Studio', quirk: '', deposit: 1, rent: 100, calm: 0 })
+  Object.assign(w, { phase: 'ended', breakChoices: [], end: { reason: 'executive', xp: 90 } })
+  w.career!.level = 4
+  const d = await open(PHONE, { run: w, meta: { ...meta, recordedRuns: [w.id] } })
+  await d.click(/See how it ended/)
+  await d.page.getByText('New Game+ is open').scrollIntoViewIfNeeded()
+  await d.shot('plus-unlock')
+  await d.ctx.close()
+}
+
 async function otherSizes() {
   for (const size of [{ width: 320, height: 568 }, { width: 430, height: 932 }, { width: 768, height: 1024 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
     const wallet = { v: 1, owned: [], entries: [{ id: 'a', earned: 15, purchased: 0, reason: '', at: 0 }] }
@@ -584,7 +652,7 @@ async function otherSizes() {
   }
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch }
+const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus }
 // Name some scenarios to run only those: npm run e2e -- climb firstRun
 const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
 const results = await Promise.allSettled(chosen.map((k) => SCENARIOS[k]()))

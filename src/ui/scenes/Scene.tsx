@@ -28,7 +28,7 @@ export interface SceneProps {
   notes?: number
   trophies?: number
   savings?: number
-  rival?: { look: number; face: Face } | null
+  rival?: { look: number; face: Face; bot?: boolean } | null
   team?: number[]
   /** Pixels covered at the top, kept clear of faces. */
   cover?: number

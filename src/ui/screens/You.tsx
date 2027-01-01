@@ -68,6 +68,7 @@ export function You({ run: s }: { run: RunState }) {
       <section>
         <h2>About this run</h2>
         <ul className="perks">
+          {s.ai && <li><b>New Game+: {E.AI_ERA.name}</b><span>{E.AI_ERA.rules.map(([name]) => name).join(', ')}.</span></li>}
           {(s.twist || s.daily || s.difficulty !== 'standard') && <li><b>{[s.daily && 'Daily couch', s.difficulty !== 'standard' && E.DIFFICULTY[s.difficulty].name, s.twist && E.TWIST[s.twist].name].filter(Boolean).join(', ')}</b><span>{s.twist ? E.TWIST[s.twist].text : s.daily ? 'The same start for everyone today.' : E.DIFFICULTY[s.difficulty].text}</span></li>}
           {s.act === 1 && <li><b>Staying with {FRIEND[s.friend].name}</b><span>{FRIEND[s.friend].perk}. {FRIEND[s.friend].quirk}.</span></li>}
           {s.breaks.map((b) => <li key={b}><b>{BREAK[b].name}</b><span>{BREAK[b].text}</span></li>)}

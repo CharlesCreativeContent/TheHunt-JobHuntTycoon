@@ -1,4 +1,5 @@
 import { APARTMENTS, CHALLENGES, COMPANIES, COMPANY, INTERESTS, NAMES, NETWORKING_TITLES, RECRUITERS, ROUTINES, SHIFT, SKILLS } from '../content'
+import { sendable } from './ai'
 import { enterAct2, offerBreaks, WEEK_SLOTS } from './act2'
 import { pickEvent } from './events'
 import {
@@ -58,6 +59,9 @@ export function nextDay(s: RunState) {
       if (app.willReply) {
         toInterview(s, app, 1)
         news(s, `${name} wants to interview you. You have until tomorrow evening.`)
+      } else if (app.listing.ghost) {
+        app.status = 'ghosted'
+        app.note = 'The job was never real.'
       } else if (roll(s, 0.5)) {
         reject(s, app, 'We went with someone who already works here.')
         news(s, `${name} said no, in four paragraphs.`, true)
@@ -218,12 +222,13 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
       return s
     }
     case 'applyBest': {
-      if (!day || !act1 || !s.listings.length) return prev
+      const open = sendable(s)
+      if (!day || !act1 || !open.length) return prev
       if (s.applyCredit <= 0) {
         if (!spend(s, COST.apply)) return s
         s.applyCredit = applyBatch(s)
       }
-      const best = [...s.listings].sort((x, y) => replyChance(s, y, resumeMatch(s, y).score) - replyChance(s, x, resumeMatch(s, x).score)).slice(0, s.applyCredit)
+      const best = open.sort((x, y) => replyChance(s, y, resumeMatch(s, y).score) - replyChance(s, x, resumeMatch(s, x).score)).slice(0, s.applyCredit)
       for (const l of best) {
         sendApplication(s, l)
         s.applyCredit--
@@ -232,6 +237,11 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
       toast(s, `Sent ${best.length} application${best.length > 1 ? 's' : ''}: ${best.map((l) => COMPANY[l.company].name).join(', ')}.`, 'good')
       return s
     }
+    case 'toggleDrafting':
+      // Not in the middle of a batch, or you could send more than you wrote.
+      if (!s.ai || !act1 || s.applyCredit > 0) return prev
+      s.drafting = !s.drafting
+      return s
     case 'prep': {
       const app = s.apps.find((x) => x.listing.id === a.listing && x.status === 'interview')
       if (!night || !act1 || !app || app.prep || !spend(s, COST.prep)) return finish(prev, s)

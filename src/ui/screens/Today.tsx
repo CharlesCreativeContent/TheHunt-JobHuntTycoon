@@ -35,6 +35,7 @@ function Shifts({ run: s }: { run: RunState }) {
           </button>
         )
       })}
+      {s.ai && <p className="fine">A robot took the other one. It does not need the money.</p>}
     </section>
   )
 }
