@@ -38,6 +38,8 @@ async function open(size: { width: number; height: number }, saves: Record<strin
     if (wide.length) problems.push(`${name} at ${size.width}px overflows: ${wide.join(', ')}`)
     const small = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || r.width < 43.5) && !b.closest('.slots') }).map((b) => b.textContent))
     if (small.length) problems.push(`${name}: touch targets under 44px: ${small.join(' | ')}`)
+    const clipped = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0 && b.scrollHeight > b.clientHeight + 3).map((b) => b.textContent))
+    if (clipped.length) problems.push(`${name} at ${size.width}px: text taller than its button: ${clipped.join(' | ')}`)
     const hidden = await page.evaluate(() => {
       const m = document.querySelector('.message')?.getBoundingClientRect()
       if (!m) return []
@@ -616,11 +618,27 @@ async function newGamePlus() {
   E.enterAct2(w, { id: 1, name: 'Studio', quirk: '', deposit: 1, rent: 100, calm: 0 })
   Object.assign(w, { phase: 'ended', breakChoices: [], end: { reason: 'executive', xp: 90 } })
   w.career!.level = 4
-  const d = await open(PHONE, { run: w, meta: { ...meta, recordedRuns: [w.id] } })
+  const won = { run: w, meta: { ...meta, recordedRuns: [w.id] } }
+  const d = await open(PHONE, won)
   await d.click(/See how it ended/)
   await d.page.getByText('New Game+ is open').scrollIntoViewIfNeeded()
   await d.shot('plus-unlock')
   await d.ctx.close()
+  // The smallest phone at the largest text.
+  const tiny = { width: 320, height: 568 }
+  const big = { settings: { text: 3 } }
+  const e = await open(tiny, { ...won, ...big })
+  await e.click(/See how it ended/)
+  await e.page.getByRole('button', { name: /Life Lessons/ }).scrollIntoViewIfNeeded()
+  await e.shot('plus-unlock-big')
+  await e.ctx.close()
+  const j = E.newRun(meta, 'tech', 'sam', 11, { ai: true })
+  Object.assign(j, { phase: 'day', slots: 3, breakChoices: [], day: 9, drafting: true })
+  const f = await open(tiny, { run: j, meta, ...big })
+  await f.click(/Continue/)
+  await f.click(/^Jobs/)
+  await f.shot('plus-jobs-big')
+  await f.ctx.close()
 }
 
 async function otherSizes() {
