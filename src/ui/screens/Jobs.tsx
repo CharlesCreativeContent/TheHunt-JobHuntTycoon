@@ -1,10 +1,9 @@
 import { COMPANY, SKILLS, TONES, TRAITS } from '../../content'
 import * as E from '../../engine'
 import type { Application, Listing, RunState } from '../../engine'
-import { money } from '../bits'
+import { Logo, money } from '../bits'
 import { dispatch } from '../store'
 
-const Logo = ({ id }: { id: string }) => <span className="logo" style={{ background: COMPANY[id].color }} aria-hidden="true">{COMPANY[id].name[0]}</span>
 const repWord = (n: number) => (n <= -15 ? 'They remember you, and not fondly' : n < 0 ? 'A little wary of you' : n >= 15 ? 'They like you here' : n > 0 ? 'They have heard of you' : '')
 
 function ListingCard({ s, l }: { s: RunState; l: Listing }) {
@@ -47,7 +46,7 @@ export function Jobs({ run: s }: { run: RunState }) {
               </>
             ) : s.job ? <p>You already have a job.</p> : (
               <><p>They want you. The offer lasts until day {a.day}.</p>
-                <div className="row"><button className="corp-btn ghost" disabled={a.haggled} onClick={() => dispatch({ type: 'haggle', listing: a.listing.id })}>{a.haggled ? 'You asked' : 'Ask for more'}</button><button className="corp-btn" onClick={() => dispatch({ type: 'acceptOffer', listing: a.listing.id })}>Accept</button></div></>
+                <div className="row"><button className="corp-btn ghost" disabled={a.haggled} onClick={() => dispatch({ type: 'haggle', listing: a.listing.id })}>{a.haggled ? 'You negotiated' : 'Negotiate'}</button><button className="corp-btn" onClick={() => dispatch({ type: 'acceptOffer', listing: a.listing.id })}>Accept</button></div></>
             )}
           </article>
         )

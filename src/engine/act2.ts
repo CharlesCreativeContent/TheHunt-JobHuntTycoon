@@ -1,7 +1,9 @@
-import { BREAKS, COMPANIES, COMPANY, EVENTS, PATHS, PROJECTS } from '../content'
+import { BREAKS, COMPANIES, COMPANY, PATHS, PROJECTS } from '../content'
 import { clamp, milestone, mod, toast } from './helpers'
 import { makeInterview } from './hiring'
-import { int, pick, roll, sample, shuffle } from './rng'
+import { pickEvent } from './events'
+import { countGoal, layoffs, makeMembers, makeRival, quarter, rivalWeek } from './rivals'
+import { int, roll, sample, shuffle } from './rng'
 import type { Apartment, Career, EndReason, ProjectCard, RunState } from './types'
 
 export const WEEK_SLOTS = 3
@@ -41,10 +43,11 @@ export function enterAct2(s: RunState, apt: Apartment) {
   s.career = {
     company, level: 0, week: 1, weekInLevel: 1, pay: 0, rent: apt.rent, calm: apt.calm, home: 1,
     perf: 0, standing: clamp(50 + (s.rep[company] ?? 0) / 3), stress: clamp(45 - s.morale / 4),
-    team: 0, teamMorale: 70, delegating: false, project: null, options: [], hopOffer: null,
+    members: [], rival: null, lostTo: 0, goal: null, goalChoices: [], goalsMet: 0, reviewDue: false, cuts: int(s, 9, 12), teamMorale: 70, delegating: false, project: null, options: [], hopOffer: null,
   }
   s.career.pay = weeklyPay(s, s.career)
   s.career.options = makeProjects(s)
+  s.career.rival = makeRival(s, 0)
   s.listings = []
   s.apps = []
   s.challenge = null
@@ -61,10 +64,11 @@ export function offerBreaks(s: RunState, otherwise: 'morning' | 'day') {
 }
 
 export const workOutput = (s: RunState, skill = s.career?.project?.skill) =>
-  skill ? Math.round((9 + s.skills[skill] * 4.2) * (1 + mod(s, 'workOutput')) * (s.career!.stress > 75 ? 0.75 : 1)) : 0
+  skill ? Math.round((9 + s.skills[skill] * 4.2) * (1 + mod(s, 'workOutput')) * (s.career!.stress > 75 ? 0.75 : 1)) + (s.career?.rival?.ally ? 4 : 0) : 0
 export const workStress = (s: RunState) => Math.max(4, 15 + s.career!.level * 2 + mod(s, 'stressWork') - Math.floor(s.skills.grit / 2))
-/** Weekly project progress from your team when you delegate. */
-export const teamOutput = (s: RunState) => Math.round(s.career!.team * 7 * (s.career!.teamMorale / 100 + 0.3))
+/** Weekly project progress from your team when you delegate. People do twice as much in their own field. */
+export const teamOutput = (s: RunState, skill = s.career!.project?.skill) =>
+  Math.round(s.career!.members.reduce((t, m) => t + (m.skill === skill ? 10 : 5), 0) * (s.career!.teamMorale / 100 + 0.3))
 
 export function advanceProject(s: RunState, by: number) {
   const c = s.career!
@@ -72,6 +76,7 @@ export function advanceProject(s: RunState, by: number) {
   c.project.done += by
   if (c.project.done < c.project.size) return false
   const p = c.project
+  countGoal(c, 'projects')
   c.perf = clamp(c.perf + p.perf)
   c.standing = clamp(c.standing + 5)
   c.project = null
@@ -108,10 +113,10 @@ export function promotionEdge(s: RunState, hop = false) {
 
 export function beginPromotion(s: RunState, hop: boolean) {
   const c = s.career!
-  const kind = (['star', 'skill', 'room', 'star'] as const)[c.level]
+  const kind = (['star', 'group', 'room', 'group'] as const)[c.level]
   const title = jobTitle(s, c.level + 1)
   s.interview = hop
-    ? makeInterview(s, { type: 'hop', company: c.hopOffer! }, c.hopOffer!, title, 'room')
+    ? makeInterview(s, { type: 'hop', company: c.hopOffer! }, c.hopOffer!, title, c.level >= 1 ? 'group' : 'room')
     : makeInterview(s, { type: 'promotion' }, c.company, title, kind)
   s.phase = 'interview'
 }
@@ -127,11 +132,12 @@ export function promote(s: RunState, newCompany?: string): boolean {
   if (newCompany) {
     c.company = newCompany
     c.standing = 50
-    c.team = 0
+    c.members = []
   }
   c.pay = weeklyPay(s, c)
   c.stress = clamp(c.stress - 12)
-  if (c.level >= 2) c.team = [0, 0, 3, 6, 9][c.level]
+  if (c.level >= 2) c.members = makeMembers(s, [0, 0, 3, 5, 6][c.level], c.members)
+  c.rival = c.level < 4 ? makeRival(s, c.level) : null
   c.teamMorale = 70
   c.options = makeProjects(s)
   milestone(s, `level${c.level}`)
@@ -150,7 +156,7 @@ export function nextWeek(s: RunState): EndReason | null {
   const fade = Math.max(0, 5 + c.level * 1.2 + s.heat * 0.5 + mod(s, 'standingDecay')) + overdue * 1.5
   c.standing = clamp(c.standing - fade)
 
-  if (c.delegating && c.team && c.project) {
+  if (c.delegating && c.members.length && c.project) {
     const out = teamOutput(s)
     const name = c.project.name
     const finished = advanceProject(s, out)
@@ -161,7 +167,7 @@ export function nextWeek(s: RunState): EndReason | null {
       c.standing = clamp(c.standing - 12)
       s.report.push('Your team is exhausted and told HR so. Standing -12. Delegating is paused.')
     }
-  } else if (c.team) c.teamMorale = clamp(c.teamMorale + 3)
+  } else if (c.members.length) c.teamMorale = clamp(c.teamMorale + 3)
 
   if (c.project) {
     c.project.due--
@@ -173,18 +179,19 @@ export function nextWeek(s: RunState): EndReason | null {
       c.options = makeProjects(s)
     }
   }
+  rivalWeek(s, c)
   c.week++
   c.weekInLevel++
+  quarter(s, c)
+  const cut = layoffs(s, c)
   if (c.weekInLevel === PATIENT_WEEKS) s.report.push('HR asks about your "growth trajectory". Standing will fade faster until you are promoted.')
   if (c.stress >= 100) return 'burnout'
-  if (c.standing <= 0) return 'laidoff'
+  if (cut || c.standing <= 0) return 'laidoff'
   if (c.stress > 75) s.report.push('You are close to burning out. Work is slower until you recover.')
   if (c.standing < 20) s.report.push('Someone has booked a meeting with you called "Chat". Standing is very low.')
 
   if (roll(s, 0.5)) {
-    const pool = EVENTS.filter((e) => e.act === 2 && !s.seenEvents.slice(-5).includes(e.id))
-    s.event = pick(s, pool).id
-    s.seenEvents.push(s.event)
+    pickEvent(s, 2)
   }
   return null
 }

@@ -10,7 +10,7 @@ export function Title({ open }: { open: (v: View) => void }) {
   const time = hour < 6 || hour >= 19 ? 'night' : hour < 10 ? 'morning' : 'day'
   return (
     <main className="title">
-      <div className="title-scene"><Scene place="couch" time={time} theme={themeColors(g)} laptop friend="sam" /></div>
+      <div className="title-scene"><Scene place="couch" time={time} theme={themeColors(g)} item="laptop" look={g.settings.look} friend={g.run?.friend ?? 'sam'} friendFace="happy" mood="calm" /></div>
       <div className="title-panel">
         <h1>The Hunt</h1>
         <p>No job. No apartment. One couch, thirty days.</p>
@@ -21,7 +21,8 @@ export function Title({ open }: { open: (v: View) => void }) {
         )}
         <div className="title-links">
           <button onClick={() => open('lessons')}><Icon name="star" /> Life Lessons {g.meta.xp > 0 && <b>{g.meta.xp}</b>}</button>
-          <button onClick={() => open('decor')}><Icon name="brush" /> Decor {balance(g.wallet).total > 0 && <b>{balance(g.wallet).total}</b>}</button>
+          <button onClick={() => open('scrapbook')}><Icon name="book2" /> Scrapbook</button>
+          <button onClick={() => open('decor')}><Icon name="brush" /> Style {balance(g.wallet).total > 0 && <b>{balance(g.wallet).total}</b>}</button>
           <button onClick={() => open('settings')}><Icon name="gear" /> Settings</button>
         </div>
       </div>

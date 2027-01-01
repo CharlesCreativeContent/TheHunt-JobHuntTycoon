@@ -30,7 +30,7 @@ export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume'
           {interview && !s.job && <ActionCard hot icon="chat" title="Go to your interview" text={`${interview.listing.title}, ${interview.round === 1 ? 'first round' : 'final round'}`} cost="1 slot, 10 energy" dim={out} onClick={() => go('jobs')} />}
           {!s.job && <ActionCard icon="search" title="Search the board" text="Find new listings" cost={`1 slot, ${E.COST.browse} energy`} dim={out} onClick={() => dispatch({ type: 'browse' })} />}
           {!s.job && <ActionCard icon="send" title="Apply to jobs" text={s.applyCredit ? `${s.applyCredit} more this slot` : `${s.listings.length} listings, ${E.applyBatch(s)} per slot`} cost={s.applyCredit ? 'Free' : `1 slot, ${E.COST.apply} energy`} dim={!s.applyCredit && out} onClick={() => go('jobs')} />}
-          <ActionCard icon="box" title="Work a gig" text={`Earn ${money(E.gigPay(s))} today`} cost={`1 slot, ${E.gigEnergy(s)} energy`} dim={out || s.energy < E.gigEnergy(s)} onClick={() => dispatch({ type: 'gig' })} />
+          <ActionCard coach="gig" icon="box" title="Work a gig" text={`Earn ${money(E.gigPay(s))} today`} cost={`1 slot, ${E.gigEnergy(s)} energy`} dim={out || s.energy < E.gigEnergy(s)} onClick={() => dispatch({ type: 'gig' })} />
           {wait === 0 ? <ActionCard icon="people" title="Networking event" text="Today only. Meet four people." cost={`1 slot, ${E.COST.network} energy, $${E.COST.networkCash}`} dim={out} onClick={() => dispatch({ type: 'network' })} />
             : <ActionCard icon="people" title="Networking event" text={wait > 0 ? `Next one in ${wait} day${wait > 1 ? 's' : ''}` : 'Date to be announced'} dim onClick={() => {}} />}
           <ActionCard icon="key" title="View apartments" text={s.apartments.length ? 'See three different places' : 'See what a deposit costs'} cost={`1 slot, ${E.COST.view} energy`} dim={out} onClick={() => dispatch({ type: 'viewApartments' })} />
@@ -39,7 +39,7 @@ export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume'
         <>
           <div className="actions">
             <ActionCard icon="moon" title="Rest" text="Energy +24, morale +7" cost="1 slot" dim={out} onClick={() => dispatch({ type: 'rest' })} />
-            <ActionCard icon="broom" title="Do chores" text="Patience +15" cost={`1 slot, ${E.COST.chores} energy`} dim={out} onClick={() => dispatch({ type: 'chores' })} />
+            <ActionCard coach="chores" icon="broom" title="Do chores" text="Patience +15" cost={`1 slot, ${E.COST.chores} energy`} dim={out} onClick={() => dispatch({ type: 'chores' })} />
             <ActionCard icon="doc" title="Edit your resume" text={`${s.bullets.length} of 4 lines used`} cost={`1 slot, ${E.COST.resume} energy`} dim={out} onClick={() => go('resume')} />
             <ActionCard icon="chat" title="Message someone" text={s.contacts.length ? `${s.contacts.length} contact${s.contacts.length > 1 ? 's' : ''}` : 'Meet people at events first'} cost={`1 slot, ${E.COST.message} energy`} dim={out || !s.contacts.length} onClick={() => go('people')} />
             {routines.length > 0 && <ActionCard hot icon="gear" title="Set up a routine" text={`${ROUTINES[routines[0]].name} is ready to build`} cost={`1 slot, ${E.COST.routine} energy`} dim={out} onClick={() => go('you')} />}

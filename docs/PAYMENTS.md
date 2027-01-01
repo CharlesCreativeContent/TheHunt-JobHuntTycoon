@@ -34,3 +34,7 @@ Add an entry to `CATALOG`. A `theme` works right away. The `path` and `coaching`
 Apple and Google generally require their own billing for digital currency used inside an app. There are exceptions that vary by country and change often, so check both policies before launch. Use a store billing provider inside the apps and Stripe on the web. Choose between them with `Capacitor.isNativePlatform()`, as `storage.ts` does.
 
 Also check whether tickets bought on one platform may be spent on another, how each store treats expiry of purchased currency, and the sales tax that applies to you.
+
+## Copied saves
+
+Settings can copy a whole save as text, including the wallet. That is fine while tickets are only earned. Before selling tickets, leave purchased entries out of `exportSave` and `importSave` in `src/ui/store.ts` and restore them from the server, or one purchase could be copied to many devices.

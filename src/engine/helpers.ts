@@ -2,7 +2,7 @@ import { BREAK, FRIEND, LESSONS, MILESTONES } from '../content'
 import { PATHS } from '../content/skills'
 import type { Effect, Meta, ModKey, Mods, RunState, SkillId } from './types'
 
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 2
 export const ACT1_DAYS = 30
 export const DAY_SLOTS = 3
 export const NIGHT_SLOTS = 2

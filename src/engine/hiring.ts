@@ -1,4 +1,4 @@
-import { BLURBS, BULLET, COMPANIES, COMPANY, INTERVIEWERS, MOODS, PATHS, QUESTIONS, QUIZ, STORIES } from '../content'
+import { GROUP, BLURBS, BULLET, COMPANIES, COMPANY, INTERVIEWERS, MOODS, NAMES, PATHS, QUESTIONS, QUIZ, STORIES } from '../content'
 import { changeRep, clamp, milestone, mod } from './helpers'
 import { int, pick, roll, sample, shuffle, type HasRng } from './rng'
 import type { Application, GameKind, InterviewState, Listing, MiniGame, PathId, RunState, Style } from './types'
@@ -73,6 +73,15 @@ export function makeGame(s: HasRng, kind: GameKind, path: PathId, rounds = 3): M
         const wrong = pick(s, (Object.keys(a) as Style[]).filter((x) => x !== m.best && x !== m.ok))
         return { mood, tell: pick(s, m.tells), question: q, replies: shuffle(s, [m.best, m.ok, wrong]).map((style) => ({ style, text: a[style] })) }
       }),
+    }
+  }
+  if (kind === 'group') {
+    return {
+      kind,
+      rounds: sample(s, GROUP, 4).map((g) => ({
+        speaker: pick(s, NAMES), look: int(s, 0, 999), line: g.line, why: g.why,
+        replies: shuffle(s, [{ text: g.best, value: 1 }, { text: g.ok, value: 0.5 }, { text: g.bad, value: 0 }]),
+      })),
     }
   }
   if (kind === 'star') {

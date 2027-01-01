@@ -36,6 +36,18 @@ export function decide(s: RunState, st: Style, r: R): Action {
     }
     case 'event': return { type: 'choose', index: rand(r) < 0.5 ? 0 : 1 }
     case 'morning': return { type: 'startDay' }
+    case 'story': return { type: 'finishStory', choice: rand(r) < 0.5 ? 0 : 1 }
+    case 'review': {
+      const g = s.career!.goalChoices
+      const want = ['steady', 'grow', 'people', 'loved', 'ship', 'calm']
+      return { type: 'chooseGoal', index: savvy ? g.indexOf(want.find((w) => g.includes(w))!) : Math.floor(rand(r) * g.length) }
+    }
+    case 'negotiate': {
+      const n = s.negotiation!
+      const order = ['quiet', 'evidence', 'ask10', 'ask20', 'ask30'] as const
+      const next = order.find((m) => !n.used.includes(m) && (m === 'quiet' || n.patience > 2) && !(m === 'ask10' && n.offer >= n.base * 1.1))
+      return { type: 'negotiate', move: n.over || !next || !savvy ? 'done' : next }
+    }
     case 'movein': return { type: 'enterAct2' }
     case 'interview': return { type: 'finishInterview', score: st.play[0] + rand(r) * (st.play[1] - st.play[0]) }
     case 'networking': {
@@ -61,10 +73,13 @@ export function decide(s: RunState, st: Style, r: R): Action {
       if (next && s.cash > next.cost + 300) return { type: 'upgradeHome' }
       if (!c.project) return { type: 'pickProject', index: savvy ? 1 : Math.floor(rand(r) * 3) }
       if (!E.promotionBlockers(s).length) return { type: 'promotion' }
-      if (c.team && !c.delegating && c.teamMorale > 50) return { type: 'toggleDelegate' }
-      if (c.team && c.delegating && c.teamMorale < 40) return { type: 'mentor' }
+      if (c.members.length && !c.delegating && c.teamMorale > 50) return { type: 'toggleDelegate' }
+      if (c.members.length && c.delegating && c.teamMorale < 40) return { type: 'mentor' }
+      if (savvy && E.layoffNear(c) && E.layoffRisk(s) > 0.15 && c.stress < 85) return { type: 'politics' }
       if (c.standing < (st.savvy > 0.7 ? 62 : 40)) return { type: 'politics' }
       if (c.hopOffer && c.perf >= 60 && E.topSkill(s) >= E.PROMOTION[c.level].skill) return { type: 'takeHop' }
+      if (c.rival && !c.rival.ally && !c.rival.asked && rand(r) < 0.35) return { type: 'rival', move: 'befriend' }
+      if (c.rival && !c.rival.ally && c.rival.perf > (st.savvy > 0.7 ? 65 : 80) && c.stress < 80) return { type: 'rival', move: 'compete' }
       if (c.stress > (st.savvy > 0.7 ? 75 : 88)) return { type: 'goHome' }
       if (c.perf >= 100 && c.standing < E.PROMOTION[c.level].standing + 5) return { type: 'politics' }
       return { type: 'work' }
@@ -133,6 +148,7 @@ export function randomAction(s: RunState, r: R): Action {
     { type: 'pickBreak', id: s.breakChoices[0] ?? '' }, { type: 'choose', index: Math.floor(rand(r) * 2) }, { type: 'startDay' }, { type: 'goHome' }, { type: 'sleep' },
     { type: 'browse' }, { type: 'apply', listing: l }, { type: 'gig' }, { type: 'viewApartments' }, { type: 'signLease', apartment: s.apartments[0]?.id ?? 0 }, { type: 'enterAct2' },
     { type: 'startInterview', listing: app }, { type: 'finishInterview', score: rand(r) }, { type: 'acceptOffer', listing: app }, { type: 'declineOffer', listing: app }, { type: 'haggle', listing: app },
+    { type: 'negotiate', move: pick(r, ['quiet', 'evidence', 'ask10', 'ask20', 'ask30', 'done'] as const) }, { type: 'finishStory', choice: Math.floor(rand(r) * 2) }, { type: 'rival', move: pick(r, ['befriend', 'compete'] as const) }, { type: 'chooseGoal', index: Math.floor(rand(r) * 3) },
     { type: 'network' }, { type: 'chat', guest: g, topic: s.networking?.guests[g].topics[Math.floor(rand(r) * 3)] ?? 'music' }, { type: 'leaveNetworking' },
     { type: 'study', skill }, { type: 'saveResume', ...bestResume(s, rand(r) < 0.5) }, { type: 'message', contact: s.contacts[0]?.id ?? 0 }, { type: 'chores' }, { type: 'rest' },
     { type: 'installRoutine', id: pick(r, ['alerts', 'templates', 'autoapply', 'referrals', 'sidegig'] as const) }, { type: 'toggleRoutine', id: pick(r, ['alerts', 'templates'] as const) },

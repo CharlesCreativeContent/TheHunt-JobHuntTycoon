@@ -1,22 +1,52 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { COMPANY } from '../content'
 import { onBack } from '../platform/lifecycle'
 import { Icon } from './Icon'
 
 export const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`
 
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+/** A number that counts to its new value. Screen readers get the final value only. */
+export function Count({ value, format = (n) => String(Math.round(n)) }: { value: number; format?: (n: number) => string }) {
+  const [shown, setShown] = useState(value)
+  const from = useRef(value)
+  useEffect(() => {
+    const a = from.current
+    if (a === value) return
+    if (calm()) { from.current = value; setShown(value); return }
+    const t0 = performance.now()
+    let id = 0
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - t0) / 550)
+      from.current = a + (value - a) * (1 - (1 - k) ** 3)
+      if (k === 1) from.current = value
+      setShown(from.current)
+      if (k < 1) id = requestAnimationFrame(tick)
+    }
+    id = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(id)
+  }, [value])
+  return <><span aria-hidden="true">{format(shown)}</span><span className="sr">{format(value)}</span></>
+}
+const MARKS = ['M10 30V10h9v20ZM21 30V18h9v12Z', 'M20 8l12 22H8Z', 'M20 9a11 11 0 1 0 11 11h-6a5 5 0 1 1-5-5Z', 'M9 10h22v6H23v15h-6V16H9Z', 'M20 8l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1Z', 'M8 22q6-14 12 0t12 0v6H8Z', 'M10 10h9v9h-9ZM21 21h9v9h-9ZM21 10h9v9h-9Z', 'M20 31C4 20 12 6 20 15c8-9 16 5 0 16Z']
+export function Logo({ id }: { id: string }) {
+  const n = [...id].reduce((t, c) => t + c.charCodeAt(0), 0)
+  return <svg className="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill={COMPANY[id].color} /><path d="M0 40 40 0v40Z" fill="#000" opacity=".13" /><path d={MARKS[n % MARKS.length]} fill="#fff" /></svg>
+}
+
 export function Meter({ label, value, max = 100, tone = 'teal', mark }: { label: string; value: number; max?: number; tone?: 'teal' | 'gold' | 'rose' | 'violet'; mark?: number }) {
   return (
     <div className={`meter ${tone}`} role="meter" aria-label={label} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={max}>
-      <span className="meter-row"><span>{label}</span><b>{Math.round(value)}{max !== 100 ? `/${max}` : ''}</b></span>
+      <span className="meter-row"><span>{label}</span><b><Count value={value} />{max !== 100 ? `/${max}` : ''}</b></span>
       <span className="meter-track"><i style={{ width: `${Math.min(100, (value / max) * 100)}%` }} />{mark !== undefined && <em style={{ left: `${mark}%` }} />}</span>
     </div>
   )
 }
 
 /** An action that costs a time slot. It stays clickable when dimmed, so the game can say why it won't work. */
-export function ActionCard({ icon, title, cost, text, dim, hot, onClick }: { icon: string; title: string; cost?: string; text: string; dim?: boolean; hot?: boolean; onClick: () => void }) {
+export function ActionCard({ icon, title, cost, text, dim, hot, coach, onClick }: { coach?: string; icon: string; title: string; cost?: string; text: string; dim?: boolean; hot?: boolean; onClick: () => void }) {
   return (
-    <button className={`action${dim ? ' dim' : ''}${hot ? ' hot' : ''}`} onClick={onClick}>
+    <button data-coach={coach} className={`action${dim ? ' dim' : ''}${hot ? ' hot' : ''}`} onClick={onClick}>
       <span className="action-icon"><Icon name={icon} size={24} /></span>
       <span className="action-body"><b>{title}</b><span>{text}</span>{cost && <small>{cost}</small>}</span>
     </button>
@@ -52,6 +82,6 @@ export function Page({ title, onBack: back, children, aside }: { title: string; 
     </main>
   )
 }
-export const Pips = ({ left, total }: { left: number; total: number }) => (
-  <span className="pips" role="img" aria-label={`${left} of ${total} time slots left`}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < left ? 'on' : ''} />)}</span>
+export const Pips = ({ left, total, what = 'time slots' }: { left: number; total: number; what?: string }) => (
+  <span className="pips" role="img" aria-label={`${left} of ${total} ${what} left`}>{Array.from({ length: total }, (_, i) => <i key={i} className={i < left ? 'on' : ''} />)}</span>
 )

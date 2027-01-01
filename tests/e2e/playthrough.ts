@@ -4,7 +4,9 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { preview } from 'vite'
+import { readFileSync } from 'node:fs'
 import * as E from '../../src/engine'
+import { makeMembers } from '../../src/engine/rivals'
 import type { RunState } from '../../src/engine'
 
 const { chromium } = createRequire(import.meta.url)('playwright')
@@ -28,7 +30,7 @@ async function open(size: { width: number; height: number }, saves: Record<strin
   const shot = async (name: string) => {
     await page.waitForTimeout(450)
     const wide = await page.evaluate(() => {
-      const bad = [...document.querySelectorAll('body *')].filter((e) => !e.closest('svg') && !e.closest('pre') && e.getBoundingClientRect().right > innerWidth + 1)
+      const bad = [...document.querySelectorAll('body *')].filter((e) => !e.closest('svg') && !e.closest('.rays, .confetti') && !e.closest('pre') && e.getBoundingClientRect().right > innerWidth + 1)
       return bad.slice(0, 3).map((e) => `${e.tagName}.${e.className}`)
     })
     if (wide.length) problems.push(`${name} at ${size.width}px overflows: ${wide.join(', ')}`)
@@ -36,12 +38,14 @@ async function open(size: { width: number; height: number }, saves: Record<strin
     if (small.length) problems.push(`${name}: touch targets under 44px: ${small.join(' | ')}`)
     await page.screenshot({ path: `${OUT}/${name}-${size.width}.png` })
   }
+  /** Dismisses a full-screen moment. */
+  const clear = async () => { await page.locator('.moment').waitFor(); await page.keyboard.press('Escape'); await page.locator('.moment').waitFor({ state: 'detached' }) }
   const save = (slot: string) => page.evaluate((k: string) => JSON.parse(localStorage.getItem(k)!), `thehunt.${slot}`)
-  return { page, click, shot, save, ctx }
+  return { page, click, shot, save, ctx, clear }
 }
 const base = () => {
   const s = E.newRun(E.newMeta(), 'tech', 'sam', 11)
-  Object.assign(s, { phase: 'day', slots: 3, breakChoices: [], breaks: ['blazer'], day: 9 })
+  Object.assign(s, { phase: 'day', slots: 3, breakChoices: [], breaks: ['blazer'], day: 9, runNo: 2, story: { base: 3, seen: 0 } })
   return s
 }
 const PHONE = { width: 390, height: 844 }
@@ -52,20 +56,29 @@ async function firstRun() {
   await click('Start the hunt')
   await shot('story')
   for (const b of ['Next', 'Next', 'Move in']) await click(b)
-  await page.getByRole('radio', { name: /Creative/ }).click()
+  await click('Change look')
+  await page.getByRole('radio', { name: 'Afro' }).check({ force: true })
+  await page.getByRole('radio', { name: 'Teal hoodie' }).check({ force: true })
+  await shot('creator')
+  assert.equal((await save('settings')).look.style, 5)
+  await click('Looks good')
+  await page.getByRole('button', { name: /^Creative/ }).click()
   await shot('newrun')
   await click('Start day one')
   await shot('break')
   await page.locator('dialog .choices button').first().click()
   await shot('morning')
   await click('Get up')
-  await click(/Search the board/)
+  await page.getByText(/three time slots/).waitFor()
   await shot('today')
+  await click(/Search the board/)
   await click(/^Jobs/)
   await shot('jobs')
   await click('Quick Apply')
   assert.equal((await save('run')).apps.length, 1)
+  await page.getByText(/send another/).waitFor()
   await click(/Head home/)
+  await page.getByText(/Study a career skill first/).waitFor()
   await shot('night')
   await page.getByRole('button', { name: /^Study Design/ }).click()
   await click(/^Resume/)
@@ -93,7 +106,7 @@ async function interviewing() {
     for (const k in s.skills) s.skills[k as E.SkillId] = 8
     const app = E.sendApplication(s, { ...s.listings[0], company: 'crumbly' })
     Object.assign(app, { status: 'interview', round, day: 10, note: 'Interview' })
-    const { page, click, shot, save, ctx } = await open(PHONE, { run: s })
+    const { page, click, shot, save, ctx, clear } = await open(PHONE, { run: s })
     await click(/Continue/)
     await click(/Go to your interview/)
     await shot(`jobs-interview${round}`)
@@ -122,8 +135,19 @@ async function interviewing() {
     const done = await save('run')
     assert.equal(done.apps[0].status, round === 1 ? 'interview' : 'offer')
     if (round === 2) {
+      await shot('offer-moment')
+      await clear()
       await shot('offer')
+      await click('Negotiate')
+      await click(/Say nothing/)
+      await click(/Show evidence/)
+      await shot('negotiate')
+      const n = (await save('run')).negotiation
+      assert.ok(n.offer > n.base)
+      await click(/Shake on/)
+      assert.equal((await save('run')).apps[0].listing.pay, n.offer)
       await click('Accept')
+      await clear()
       assert.ok((await save('run')).job)
     }
     await ctx.close()
@@ -177,9 +201,10 @@ async function climb() {
   const s = base()
   s.job = { listing: { ...s.listings[0] }, startDay: 3, owed: 0 }
   s.cash = 4000
-  const { page, click, shot, save, ctx } = await open(PHONE, { run: s })
+  const { page, click, shot, save, ctx, clear } = await open(PHONE, { run: s })
   await click(/Continue/)
   await click(/View apartments/)
+  await page.waitForTimeout(700)
   await shot('apartments')
   await click(/^Sign/)
   await shot('movein')
@@ -204,6 +229,8 @@ async function climb() {
     await click('Next')
   }
   await click('Hear the decision')
+  await shot('promotion')
+  await clear()
   const up = (await save('run')) as RunState
   assert.equal(up.career!.level, 1)
   assert.ok((await save('wallet')).entries.some((e: { id: string }) => e.id === 'first:level1'))
@@ -213,15 +240,96 @@ async function climb() {
   await ctx.close()
 }
 
+async function friendsAndReviews() {
+  // An evening with a friend.
+  const s = base()
+  Object.assign(s, { story: { base: 2, seen: 0 }, friend: 'otis', slots: 0 })
+  const a = await open(PHONE, { run: s })
+  await a.click(/Continue/)
+  await a.click('Head home')
+  await a.page.getByText('It runs').waitFor()
+  await a.shot('story-friend')
+  for (let i = 0; i < 5; i++) await a.click('Next')
+  await a.shot('story-choice')
+  await a.page.locator('.story .choices button').first().click()
+  assert.equal((await a.save('run')).story.seen, 1)
+  assert.ok((await a.save('meta')).achievements.includes('story'))
+  assert.ok((await a.save('wallet')).entries.some((e: { id: string }) => e.id === 'ach:story'))
+  await a.ctx.close()
+  // A quarterly review, then a rival, then a group interview.
+  const m = base()
+  m.job = { listing: m.listings[0], startDay: 1, owed: 0 }
+  E.enterAct2(m, { id: 1, name: 'Studio', quirk: '', deposit: 1, rent: 100, calm: 0 })
+  for (const k in m.skills) m.skills[k as E.SkillId] = 9
+  Object.assign(m, { phase: 'review', slots: 3, breakChoices: [] })
+  Object.assign(m.career!, { level: 1, perf: 100, standing: 95, goalChoices: ['ship', 'grow', 'calm'], reviewDue: true, week: 2 })
+  m.career!.project = m.career!.options[0]
+  const b = await open(PHONE, { run: m })
+  await b.click(/Continue/)
+  await b.shot('review')
+  await b.click(/Growth plan/)
+  await b.shot('rival')
+  await b.click(/Outshine them/)
+  await b.click(/Ask for the promotion/)
+  await b.shot('group-intro')
+  await b.click('Sit down')
+  for (const r of (await b.save('run')).interview.game.rounds as E.GroupRound[]) {
+    await b.page.getByText(r.replies.find((x) => x.value === 1)!.text, { exact: true }).click()
+    await b.shot('group')
+    await b.click('Next')
+  }
+  await b.click('Hear the decision')
+  await b.clear()
+  assert.equal((await b.save('run')).career.members.length, 3)
+  await b.ctx.close()
+}
+
+async function savesAndRecovery() {
+  const old = JSON.parse(readFileSync('tests/fixtures/save-v1.json', 'utf8'))
+  const a = await open(PHONE, { run: old.act2, meta: old.meta })
+  await a.click(/Continue: week/)
+  await a.shot('old-save')
+  await a.click('Settings')
+  await a.shot('settings')
+  await a.click('Copy my save')
+  const text = await a.page.getByLabel('Your save').inputValue()
+  const cash = (await a.save('run')).cash
+  await a.ctx.close()
+  const b = await open(PHONE)
+  await b.click('Settings')
+  await b.click('Load a copied save')
+  await b.page.getByLabel('Paste a save here').fill('nonsense')
+  await b.click('Replace my save')
+  await b.page.getByText(/Nothing was changed/).waitFor()
+  await b.page.getByLabel('Paste a save here').fill(text)
+  await b.click('Replace my save')
+  await b.page.getByRole('button', { name: /Continue: week/ }).waitFor()
+  assert.equal((await b.save('run')).cash, cash)
+  await b.click('Scrapbook')
+  await b.shot('scrapbook')
+  for (const t of ['Friends', 'Runs', 'Endings']) { await b.click(t); await b.shot(`scrapbook-${t.toLowerCase()}`) }
+  await b.ctx.close()
+  // A damaged run must not lock the player out.
+  const count = problems.length
+  const c = await open(PHONE, { run: { ...base(), listings: null } })
+  await c.click(/Continue/)
+  await c.page.getByText('Well, that broke').waitFor()
+  await c.shot('crash')
+  await c.click('Leave this run')
+  await c.click(/Start the hunt|Find another couch/)
+  problems.splice(count)
+  await c.ctx.close()
+}
+
 async function otherSizes() {
-  for (const size of [{ width: 320, height: 568 }, { width: 430, height: 932 }, { width: 1280, height: 800 }]) {
+  for (const size of [{ width: 320, height: 568 }, { width: 430, height: 932 }, { width: 768, height: 1024 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
     const wallet = { v: 1, owned: [], entries: [{ id: 'a', earned: 15, purchased: 0, reason: '', at: 0 }] }
-    const a = await open(size, { run: base(), wallet })
+    const a = await open(size, { run: { ...base(), streak: 12, cash: 12345 }, wallet })
     await a.shot('title')
     await a.click(/Continue/)
     await a.shot('today')
     for (const t of [/^Jobs/, /^Resume/, /^You$/]) { await a.click(t); await a.shot(String(t).replace(/\W/g, '').toLowerCase()) }
-    await a.click(/Decor/)
+    if (size.width < 350) { await a.page.reload(); await a.click(/^Style/) } else await a.click(/^Style/)
     await a.click('12 tickets')
     assert.equal((await a.save('settings')).theme, 'theme-sorbet')
     await a.shot('decor')
@@ -230,7 +338,8 @@ async function otherSizes() {
     exec.job = { listing: exec.listings[0], startDay: 1, owed: 0 }
     E.enterAct2(exec, { id: 1, name: 'Studio', quirk: '', deposit: 1, rent: 100, calm: 0 })
     Object.assign(exec, { phase: 'day', slots: 3, breakChoices: [] })
-    Object.assign(exec.career!, { level: 3, team: 6, home: 3, hopOffer: 'zest' })
+    Object.assign(exec.career!, { level: 3, home: 3, hopOffer: 'zest', cuts: 3, members: makeMembers(exec, 5), goal: { id: 'loved', due: 6, done: 0 } })
+    exec.career!.project = exec.career!.options[0]
     const b = await open(size, { run: exec })
     await b.click(/Continue/)
     await b.shot('director')
@@ -240,9 +349,9 @@ async function otherSizes() {
   }
 }
 
-const results = await Promise.allSettled([firstRun(), interviewing(), networkingAndYou(), failAndReturn(), climb(), otherSizes()])
+const results = await Promise.allSettled([firstRun(), interviewing(), networkingAndYou(), failAndReturn(), climb(), friendsAndReviews(), savesAndRecovery(), otherSizes()])
 await browser.close()
 server.httpServer.close()
-results.forEach((r, i) => console.log(r.status === 'fulfilled' ? 'ok  ' : 'FAIL', ['first run, reload, offline', 'interviews and offer', 'networking', 'fail, learn, run again', 'move in and promotion', 'other screen sizes'][i], r.status === 'rejected' ? r.reason : ''))
+results.forEach((r, i) => console.log(r.status === 'fulfilled' ? 'ok  ' : 'FAIL', ['first run, reload, offline', 'interviews and offer', 'networking', 'fail, learn, run again', 'move in and promotion', 'friends, reviews, group interview', 'old saves, backup, recovery', 'other screen sizes'][i], r.status === 'rejected' ? r.reason : ''))
 for (const p of new Set(problems)) console.log('PROBLEM', p)
 process.exit(problems.length || results.some((r) => r.status === 'rejected') ? 1 : 0)

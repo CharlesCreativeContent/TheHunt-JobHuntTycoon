@@ -16,13 +16,19 @@ export function Ending({ run, onNext }: { run: RunState; onNext: () => void }) {
   const end = run.end!
   const win = end.reason === 'executive'
   const c = run.career
+  const past = g.meta.history.slice(0, -1)
+  const score = (level: number, n: number) => (level + 1) * 1000 + n
+  const best = past.length > 0 && past.every((h) => score(h.level, h.level < 0 ? h.day : 0) < score(c?.level ?? -1, c ? 0 : run.day))
+  const closest = !c && run.cash > 0 ? run.apps.filter((a) => a.status === 'rejected' && a.note.startsWith('So close')).length : 0
   return (
     <main className="story">
-      <div className="story-scene"><Scene place={win ? 'corner' : 'couch'} time={win ? 'day' : 'morning'} mood={win ? 'happy' : 'tired'} friend={run.friend} theme={themeColors(g)} boxes={2} /></div>
+      <div className="story-scene"><Scene place={win ? 'corner' : run.act === 2 ? 'street' : 'couch'} time={win ? 'day' : 'morning'} mood={win ? 'happy' : 'tired'} friendFace="sad" item={win ? 'mug' : run.act === 2 ? 'box' : null} friend={run.friend} theme={themeColors(g)} look={g.settings.look} /></div>
       <div className="story-text ending">
         <h1>{COPY[end.reason].title}</h1>
         <p>{COPY[end.reason].text(FRIEND[run.friend].name)}</p>
+        {best && <p className="best">Your best run yet</p>}
         <p className="reached">{c ? `You reached ${PATHS[run.path].ladder[c.level]} in ${c.week} weeks.` : `You made it to day ${run.day} with $${run.cash} saved${run.job ? ' and a job' : ''}.`}</p>
+        {closest > 0 && <p>You were a few points from an offer {closest === 1 ? 'once' : `${closest} times`}. Next run, practice the weakest skill on the listing first.</p>}
         <ul className="earned">
           {run.milestones.map((m) => <li key={m}><span>{MILESTONES[m].name}</span><b>+{MILESTONES[m].xp}</b></li>)}
           <li className="total"><span>Experience gained, including time spent</span><b>{end.xp}</b></li>

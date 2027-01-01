@@ -113,12 +113,14 @@ export interface Networking {
   guests: Guest[]
 }
 
-export type GameKind = 'room' | 'star' | 'skill'
+export type GameKind = 'room' | 'star' | 'skill' | 'group'
 export type Style = 'concise' | 'story' | 'evidence' | 'buzz'
 export interface RoomRound { mood: string; tell: string; question: string; replies: { style: Style; text: string }[] }
 export interface StarRound { prompt: string; cards: { part: string; text: string }[] }
 export interface QuizRound { prompt: string; code?: string; options: string[]; answer: number; why: string }
+export interface GroupRound { speaker: string; look: number; line: string; replies: { text: string; value: number }[]; why: string }
 export type MiniGame =
+  | { kind: 'group'; rounds: GroupRound[] }
   | { kind: 'room'; rounds: RoomRound[] }
   | { kind: 'star'; rounds: StarRound[] }
   | { kind: 'skill'; rounds: QuizRound[] }
@@ -153,6 +155,31 @@ export interface ProjectCard {
   due: number
   perf: number
 }
+export interface Member { name: string; look: number; skill: SkillId }
+export interface Rival {
+  name: string
+  look: number
+  style: string
+  /** Their progress to the promotion you both want. */
+  perf: number
+  ally: boolean
+  asked: boolean
+  warned?: boolean
+}
+export type NegotiationMove = 'quiet' | 'evidence' | 'ask10' | 'ask20' | 'ask30' | 'done'
+export interface Negotiation {
+  listing: number
+  base: number
+  offer: number
+  /** The most they will pay. Hidden until you show evidence. */
+  ceiling: number
+  patience: number
+  mood: string
+  used: NegotiationMove[]
+  over: boolean
+  back: 'day' | 'night'
+  log: { who: 'you' | 'them'; text: string }[]
+}
 export interface Career {
   company: string
   level: number // 0 entry .. 4 executive
@@ -165,7 +192,15 @@ export interface Career {
   perf: number
   standing: number
   stress: number
-  team: number
+  members: Member[]
+  rival: Rival | null
+  lostTo: number
+  goal: { id: string; due: number; done: number } | null
+  goalChoices: string[]
+  goalsMet: number
+  reviewDue: boolean
+  /** Week of the next round of layoffs. Announced LAYOFF_NOTICE weeks ahead. */
+  cuts: number
   teamMorale: number
   delegating: boolean
   project: ProjectCard | null
@@ -173,7 +208,7 @@ export interface Career {
   hopOffer: string | null
 }
 
-export type Phase = 'break' | 'event' | 'morning' | 'day' | 'night' | 'interview' | 'networking' | 'movein' | 'ended'
+export type Phase = 'break' | 'event' | 'morning' | 'day' | 'night' | 'interview' | 'networking' | 'negotiate' | 'story' | 'review' | 'movein' | 'ended'
 export type EndReason = 'time' | 'patience' | 'burnout' | 'laidoff' | 'executive' | 'quit'
 
 export interface RunState {
@@ -223,6 +258,14 @@ export interface RunState {
   toast: { n: number; text: string; tone: 'good' | 'bad' | 'plain' } | null
   milestones: string[]
   end: { reason: EndReason; xp: number } | null
+  /** Full days in a row, and whether today still counts as one. */
+  streak: number
+  fullDay: boolean
+  /** Parts of the friend's story seen before this run, and during it. */
+  story: { base: number; seen: number }
+  negotiation: Negotiation | null
+  /** Events from recent runs, shown less often. */
+  avoid: string[]
 }
 
 export type Action =
@@ -242,6 +285,10 @@ export type Action =
   | { type: 'acceptOffer'; listing: number }
   | { type: 'declineOffer'; listing: number }
   | { type: 'haggle'; listing: number }
+  | { type: 'negotiate'; move: NegotiationMove }
+  | { type: 'finishStory'; choice: number }
+  | { type: 'rival'; move: 'befriend' | 'compete' }
+  | { type: 'chooseGoal'; index: number }
   | { type: 'network' }
   | { type: 'chat'; guest: number; topic: Interest }
   | { type: 'leaveNetworking' }
@@ -277,4 +324,19 @@ export interface Meta {
   bestDay: number
   bestLevel: number
   firstMoveInRun: number | null
+  /** Story parts finished with each friend. */
+  stories: Record<string, number>
+  achievements: string[]
+  history: RunRecord[]
+  recentEvents: string[]
+}
+export interface RunRecord {
+  run: number
+  path: PathId
+  friend: string
+  reason: EndReason
+  day: number
+  level: number
+  week: number
+  xp: number
 }

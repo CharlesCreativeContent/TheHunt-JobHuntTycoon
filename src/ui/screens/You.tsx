@@ -9,7 +9,7 @@ export function SkillList({ run: s, study }: { run: RunState; study?: boolean })
     <section>
       <h2>{study ? 'Study' : 'Skills'}</h2>
       {study && <p className="fine">Each session gives {E.studyPoints(s).toFixed(1)} progress. {s.act === 1 ? `Costs 1 slot and ${E.COST.study} energy.` : 'Costs 1 slot and a little stress.'}</p>}
-      <ul className="skills">
+      <ul className="skills" data-coach={study ? 'study' : undefined}>
         {pathSkills(s.path).map((id) => {
           const level = s.skills[id]
           const need = E.studyNeed(level)

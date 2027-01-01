@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { FRIEND, PATHS, SKILLS } from '../../content'
 import { nextFriend, type PathId } from '../../engine'
 import { Page } from '../bits'
+import { Avatar } from '../scenes/Person'
+import { Creator } from './Creator'
 import { Scene } from '../scenes/Scene'
 import { startRun, themeColors, useGame } from '../store'
 
@@ -15,28 +17,31 @@ export function NewRun({ onBack, onStart }: { onBack: () => void; onStart: () =>
   const g = useGame()
   const [step, setStep] = useState(g.meta.runs ? STORY.length : 0)
   const [path, setPath] = useState<PathId>('tech')
+  const [dressing, setDressing] = useState(false)
   const friend = useMemo(() => FRIEND[nextFriend(g.meta, (g.meta.runs + 1) * 7919)], [g.meta])
   if (step < STORY.length) {
     const p = STORY[step]
     return (
       <main className="story">
-        <div className="story-scene"><Scene place={p.place} time={p.time} mood={p.mood} theme={themeColors(g)} /></div>
+        <div className="story-scene"><Scene place={p.place} time={p.time} mood={p.mood} theme={themeColors(g)} look={g.settings.look} friendFace="happy" item={p.place === 'studio' ? 'box' : p.place === 'couch' ? 'mug' : null} standing={p.place === 'studio'} /></div>
         <div className="story-text" key={step}><h1>{p.title}</h1><p>{p.text}</p>
           <div className="row"><button className="quiet" onClick={() => setStep(STORY.length)}>Skip</button><button className="primary" onClick={() => setStep(step + 1)}>{step === 2 ? 'Move in' : 'Next'}</button></div>
         </div>
       </main>
     )
   }
+  if (dressing) return <Creator onBack={() => setDressing(false)} />
   return (
     <Page title={g.meta.runs ? `${friend.name}'s couch` : 'Your plan'} onBack={onBack}>
       <div className="friend-card">
-        <div className="friend-scene"><Scene place="couch" time="day" friend={friend.id} theme={themeColors(g)} /></div>
+        <div className="friend-scene"><Scene place="couch" time="day" friend={friend.id} friendFace="happy" mood="happy" look={g.settings.look} theme={themeColors(g)} /></div>
         <div><h2>You are staying with {friend.name}</h2><p>It is {friend.home}.</p><ul><li>{friend.perk}</li><li>{friend.quirk}</li></ul></div>
       </div>
+      <section className="card look-card"><Avatar look={g.settings.look} face="happy" size={76} /><div><h2>This is you</h2><p>Make yourself at home.</p></div><button className="secondary" onClick={() => setDressing(true)}>Change look</button></section>
       <h2>What work are you looking for?</h2>
-      <div className="paths" role="radiogroup" aria-label="Career path">
+      <div className="paths" role="group" aria-label="Career path">
         {(Object.keys(PATHS) as PathId[]).map((id) => (
-          <button key={id} role="radio" aria-checked={path === id} className={`path${path === id ? ' on' : ''}`} onClick={() => setPath(id)}>
+          <button key={id} aria-pressed={path === id} className={`path${path === id ? ' on' : ''}`} onClick={() => setPath(id)}>
             <b>{PATHS[id].name}</b><span>{PATHS[id].blurb}</span><small>{PATHS[id].skills.map((s) => SKILLS[s].name).join(', ')}</small>
           </button>
         ))}

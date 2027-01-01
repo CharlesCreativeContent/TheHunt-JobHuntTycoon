@@ -1,21 +1,55 @@
 import { useState } from 'react'
+import { play } from '../../platform/audio'
+import { buzz } from '../../platform/haptics'
 import { Page } from '../bits'
-import { changeSettings, dispatch, resetAll, useGame } from '../store'
+import { changeSettings, dispatch, exportSave, importSave, resetAll, useGame } from '../store'
 
+export function CopySave() {
+  const [text, setText] = useState('')
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    const t = exportSave()
+    setText(t)
+    try { await navigator.clipboard.writeText(t); setCopied(true) } catch { setCopied(false) }
+  }
+  return (
+    <>
+      <button className="secondary wide" onClick={() => void copy()}>Copy my save</button>
+      {text && <div className="confirm"><p role="status">{copied ? 'Copied. Keep it somewhere safe, or paste it on another device.' : 'Select this text and copy it.'}</p><textarea readOnly value={text} rows={3} aria-label="Your save" onFocus={(e) => e.target.select()} /></div>}
+    </>
+  )
+}
 export function SettingsPage({ onBack, onReset }: { onBack: () => void; onReset: () => void }) {
   const g = useGame()
-  const [ask, setAsk] = useState<null | 'run' | 'all'>(null)
+  const s = g.settings
+  const [ask, setAsk] = useState<null | 'run' | 'all' | 'import'>(null)
+  const [paste, setPaste] = useState('')
+  const [bad, setBad] = useState(false)
+  const toggle = (name: string, text: string, key: 'untimed' | 'vibration' | 'guide') => (
+    <label className="toggle"><span><b>{name}</b><span>{text}</span></span><input type="checkbox" checked={s[key]} onChange={(e) => { changeSettings({ [key]: e.target.checked }); play('tap'); if (key === 'vibration') buzz('good') }} /></label>
+  )
+  const slider = (name: string, key: 'music' | 'effects') => (
+    <label className="toggle slide"><b>{name}</b><input type="range" min="0" max="1" step="0.1" value={s[key]} aria-valuetext={s[key] ? `${Math.round(s[key] * 100)}%` : 'Off'} onChange={(e) => changeSettings({ [key]: Number(e.target.value) })} onPointerUp={() => key === 'effects' && play('good')} /><output>{s[key] ? `${Math.round(s[key] * 100)}%` : 'Off'}</output></label>
+  )
   return (
     <Page title="Settings" onBack={onBack}>
-      <label className="toggle"><span><b>Untimed interviews</b><span>Take as long as you like. Scores are not affected.</span></span>
-        <input type="checkbox" checked={g.settings.untimed} onChange={(e) => changeSettings({ untimed: e.target.checked })} /></label>
-      {g.run && g.run.phase !== 'ended' && (ask === 'run'
-        ? <div className="confirm"><p>End this run now? You keep the Experience it has earned so far.</p><div className="row"><button className="secondary" onClick={() => setAsk(null)}>Keep playing</button><button className="danger" onClick={() => { dispatch({ type: 'endRun' }); onBack() }}>End this run</button></div></div>
-        : <button className="secondary wide" onClick={() => setAsk('run')}>End this run</button>)}
-      {ask === 'all'
-        ? <div className="confirm"><p>This erases your run, Life Lessons, and Golden Tickets on this device. It cannot be undone.</p><div className="row"><button className="secondary" onClick={() => setAsk(null)}>Keep everything</button><button className="danger" onClick={() => { resetAll(); onReset() }}>Erase everything</button></div></div>
-        : <button className="secondary wide" onClick={() => setAsk('all')}>Erase all progress</button>}
-      <p className="note">Saves live on this device only.</p>
+      <section><h2>Sound</h2>{slider('Music', 'music')}{slider('Effects', 'effects')}{toggle('Vibration', 'On phones that support it.', 'vibration')}</section>
+      <section><h2>Play</h2>{toggle('Untimed interviews', 'Take as long as you like. Scores are not affected.', 'untimed')}{toggle('Tips on the first days', 'Shown during your first run.', 'guide')}
+        {g.run && g.run.phase !== 'ended' && (ask === 'run'
+          ? <div className="confirm"><p>End this run now? You keep the Experience it has earned so far.</p><div className="row"><button className="secondary" onClick={() => setAsk(null)}>Keep playing</button><button className="danger" onClick={() => { dispatch({ type: 'endRun' }); onBack() }}>End this run</button></div></div>
+          : <button className="secondary wide" onClick={() => setAsk('run')}>End this run</button>)}
+      </section>
+      <section><h2>Your save</h2>
+        <p className="note">Saves live on this device only. Copy yours to move it or keep a backup.</p>
+        <CopySave />
+        {ask === 'import' ? (
+          <div className="confirm"><p>Paste a copied save. It replaces everything on this device.</p><textarea rows={3} value={paste} aria-label="Paste a save here" onChange={(e) => { setPaste(e.target.value); setBad(false) }} />{bad && <p role="alert" className="error">That is not a save from this game. Nothing was changed.</p>}
+            <div className="row"><button className="secondary" onClick={() => setAsk(null)}>Cancel</button><button className="danger" disabled={!paste.trim()} onClick={() => (importSave(paste) ? onReset() : setBad(true))}>Replace my save</button></div></div>
+        ) : <button className="secondary wide" onClick={() => setAsk('import')}>Load a copied save</button>}
+        {ask === 'all'
+          ? <div className="confirm"><p>This erases your run, Life Lessons, scrapbook, and Golden Tickets on this device. It cannot be undone.</p><div className="row"><button className="secondary" onClick={() => setAsk(null)}>Keep everything</button><button className="danger" onClick={() => { resetAll(); onReset() }}>Erase everything</button></div></div>
+          : <button className="secondary wide" onClick={() => setAsk('all')}>Erase all progress</button>}
+      </section>
     </Page>
   )
 }

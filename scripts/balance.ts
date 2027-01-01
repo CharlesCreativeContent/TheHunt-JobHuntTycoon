@@ -18,6 +18,8 @@ for (const st of [SENSIBLE, EXPERT].filter((x) => !only || x.name === only)) {
     console.log('  run 1: moved in', pct(first.filter((r) => r.act === 2).length, N), '| hired', pct(first.filter((r) => r.milestones.includes('hired')).length, N), '| median cash', median(first.map((r) => r.cash)), '| median xp', median(first.map((r) => (r.end?.xp ?? -1))))
     console.log('  first move-in at run (median)', median(all.map((a) => a.meta.firstMoveInRun ?? 99)), '| by run 2/3/5/8', [2, 3, 5, 8].map((k) => pct(all.filter((a) => (a.meta.firstMoveInRun ?? 99) <= k).length, N)).join(' '))
     console.log('  executive at run (median)', median(all.map((a) => (a.meta.wins ? a.runs.length : 99))), '| ever', pct(all.filter((a) => a.meta.wins).length, N), '| weeks (median)', median(weeks))
+    const climbs = all.flatMap((a) => a.runs).filter((r) => r.act === 2)
+    console.log('  act 2 lost', pct(climbs.filter((r) => r.end?.reason !== 'executive').length, climbs.length), '| median rivals lost to', median(climbs.map((r) => r.career!.lostTo)), '| goals met', median(climbs.map((r) => r.career!.goalsMet)))
     console.log('  hired day (median)', median(all.flatMap((a) => a.runs).filter((r) => r.job).map((r) => r.job!.startDay)), '| endings', JSON.stringify(ends))
   }
 }

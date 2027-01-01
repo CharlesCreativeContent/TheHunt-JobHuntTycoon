@@ -1,6 +1,7 @@
+import { layoffNear, layoffRisk } from './rivals'
 import { promotionBlockers, topSkill, PROMOTION } from './act2'
 import { interviewOpen, resumeMatch } from './hiring'
-import { routineUnlocked } from './reducer'
+import { routineUnlocked } from './run'
 import { hasRoutine, routineSlots } from './helpers'
 import type { RunState } from './types'
 
@@ -10,9 +11,11 @@ export function advice(s: RunState): string {
   if (c) {
     if (c.stress > 70) return 'Stress is the danger now. Spend evenings resting before burnout ends the run.'
     if (c.standing < 25) return 'Your standing is low. Get coffee with someone important before they "restructure".'
+    if (layoffNear(c) && layoffRisk(s) > 0.15) return `Layoffs are close, and your risk is ${Math.round(layoffRisk(s) * 100)}%. Coffee with a boss lowers it.`
+    if (c.rival && !c.rival.ally && c.rival.perf >= 75 && s.phase === 'day') return `${c.rival.name} is about to take your promotion. Outshine them, or win them over.`
     if (!c.project && s.phase === 'day') return 'Pick a project. Bigger ones earn more performance but need more weeks.'
     if (!promotionBlockers(s).length) return s.phase === 'night' ? 'You are ready for the next title. Rest up and ask next week.' : 'You are ready. Ask for the promotion.'
-    if (c.team && !c.delegating && s.phase === 'day') return 'You cannot do it all now. Delegate, and keep an eye on team morale.'
+    if (c.members.length && !c.delegating && s.phase === 'day') return 'You cannot do it all now. Delegate, and keep an eye on team morale.'
     if (c.perf > 60 && topSkill(s) < PROMOTION[c.level].skill) return `Your work is good. Study a career skill to ${PROMOTION[c.level].skill} for the next title.`
     if (s.phase === 'night') return 'Evenings are yours. Rest to shed stress, or study for the next title.'
     return 'Finish projects for performance, keep standing up, and keep stress down.'

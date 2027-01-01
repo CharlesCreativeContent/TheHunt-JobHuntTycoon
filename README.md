@@ -24,21 +24,26 @@ npm run dev
 
 - **Day and night.** Three slots by day, two by night. Act 2 turns days into weeks.
 - **Bottleneck to automation.** Do a chore by hand often enough and it can become a routine. Routine slots are limited.
-- **Run, fail, learn.** The first run is rarely enough. Experience buys permanent Life Lessons for the next couch.
+- **Run, fail, learn.** The first run is rarely enough. Experience buys permanent Life Lessons for the next couch, and each friend has a three-part story that ends in a lasting perk.
+- **The climb.** Projects, a rival at every level, quarterly goals, a team to delegate to, and layoffs you can see coming.
 
 ## Where things are
 
 | Folder | Contents |
 |---|---|
 | `src/engine` | All rules, as one pure function: `reduce(state, action)`. No browser code. |
-| `src/content` | Jobs, companies, events, questions, lessons. Mostly text, safe to edit. |
+| `src/content` | Jobs, companies, events, questions, friend stories, achievements. Mostly text, safe to edit. |
 | `src/economy` | Golden Ticket wallet and the catalog of things they buy |
-| `src/platform` | Saving, back button, purchases: the parts that differ between web and apps |
-| `src/ui` | Screens, mini-games, and the drawn rooms |
+| `src/platform` | Saving, sound, vibration, back button, purchases: the parts that touch the device |
+| `src/ui` | Screens, mini-games, and the drawn rooms. `fx.ts` turns each change in the game into sound and motion. |
 
 ### Tuning difficulty
 
-The main dials are the deposit (`viewApartments` in `engine/reducer.ts`), the interview pass mark (`interviewEdge` in `engine/hiring.ts`), and `PROMOTION` in `engine/act2.ts`. Run `npm run balance` after changing one. Aim for about 5% of first runs ending with a home, and a typical first home around run 3 to 5.
+The main dials are the deposit (`viewApartments` in `engine/act1.ts`), the interview pass mark (`interviewEdge` in `engine/hiring.ts`), `PROMOTION` in `engine/act2.ts`, and the rival and layoff numbers in `engine/rivals.ts`. Run `npm run balance` after changing one. Aim for about 5% of first runs ending with a home, and a typical first home around run 3 to 5. Expert bots should lose Act 2 in about 10 to 25% of attempts.
+
+### Changing what is saved
+
+Raise `SAVE_VERSION` in `engine/helpers.ts`, upgrade old saves in `migrateRun` in `engine/meta.ts`, and add a fixture next to `tests/fixtures/save-v1.json`.
 
 ## Wrap it for iOS and Android
 

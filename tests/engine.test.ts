@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { BULLETS, EVENTS, LESSONS, MOODS, PATHS, pathSkills, QUESTIONS } from '../src/content'
+import fixture from './fixtures/save-v1.json'
 import * as E from '../src/engine'
 import type { Action, RunState } from '../src/engine'
 
@@ -167,6 +168,124 @@ describe('progress between runs', () => {
     expect(E.migrateRun({ v: 99 })).toBeNull()
     expect(E.migrateMeta({ v: 1, xp: 12 })).toMatchObject({ xp: 12, lessons: {} })
     expect(E.migrateRun(JSON.parse(JSON.stringify(atDay())))).toEqual(atDay())
+  })
+})
+
+describe('new systems', () => {
+  const offered = (talk = 4) => {
+    const s = atDay()
+    s.skills.talk = talk
+    s.skills.code = s.skills.data = s.skills.systems = 6
+    const app = E.sendApplication(s, s.listings[0])
+    Object.assign(app, { status: 'offer', day: s.day + 3 })
+    return E.reduce(s, { type: 'haggle', listing: app.listing.id })
+  }
+  test('negotiating can raise an offer but never past the ceiling', () => {
+    let s = offered()
+    expect(s.phase).toBe('negotiate')
+    const { ceiling, base } = s.negotiation!
+    s = run({ type: 'negotiate', move: 'quiet' }, { type: 'negotiate', move: 'evidence' })(s)
+    expect(s.negotiation!.offer).toBeGreaterThan(base)
+    expect(s.negotiation!.offer).toBeLessThanOrEqual(ceiling)
+    const offer = s.negotiation!.offer
+    s = E.reduce(s, { type: 'negotiate', move: 'done' })
+    expect([s.phase, s.apps[0].listing.pay]).toEqual(['day', offer])
+  })
+  test('pushing too hard falls back to the first number', () => {
+    const s = offered(0)
+    s.negotiation!.ceiling = s.negotiation!.base
+    const t = run({ type: 'negotiate', move: 'ask30' }, { type: 'negotiate', move: 'ask20' })(s)
+    expect(t.negotiation).toMatchObject({ over: true, offer: t.negotiation!.base })
+  })
+  test('a near miss stings less and teaches something', () => {
+    const play = (score: number) => {
+      const s = atDay()
+      s.listings[0].company = 'crumbly'
+      for (const k in s.skills) s.skills[k as E.SkillId] = 5
+      const app = E.sendApplication(s, s.listings[0])
+      Object.assign(app, { status: 'interview', day: s.day + 1, lies: 0 })
+      const edge = E.interviewEdge(s, app)
+      const want = (edge.need - 2 - edge.total) / E.PLAY_POINTS
+      return { s, t: run({ type: 'startInterview', listing: app.listing.id }, { type: 'finishInterview', score: score ? want : 0 })(s), want }
+    }
+    const near = play(1)
+    expect(near.want).toBeLessThanOrEqual(1)
+    expect(near.t.toast!.text).toContain('So close')
+    expect(near.t.morale).toBeGreaterThan(play(0).t.morale)
+  })
+  test('friend stories open on time, once, and finish with a lasting perk', () => {
+    let s: RunState = { ...atDay(), day: 4 }
+    s = E.reduce(s, { type: 'goHome' })
+    expect(s.phase).toBe('story')
+    s = E.reduce(s, { type: 'finishStory', choice: 0 })
+    expect([s.phase, s.story.seen]).toEqual(['night', 1])
+    const meta = { ...E.newMeta(), stories: { sam: 3 } }
+    expect(E.newRun(meta, 'tech', 'sam', 1).morale).toBe(E.newRun(E.newMeta(), 'tech', 'sam', 1).morale + 8)
+  })
+  test('three full days in a row build momentum', () => {
+    let s = atDay()
+    for (let d = 0; d < 3; d++) {
+      s = { ...s, phase: 'day', slots: 0, event: null, story: { base: 3, seen: 0 } }
+      s = E.reduce(s, { type: 'goHome' })
+      s = E.reduce({ ...s, slots: 0 }, { type: 'sleep' })
+    }
+    expect(s.streak).toBe(3)
+    expect(s.report.join()).toContain('momentum')
+  })
+  const climbing = () => {
+    const s = atDay()
+    s.job = { listing: s.listings[0], startDay: 1, owed: 0 }
+    E.enterAct2(s, { id: 1, name: '', quirk: '', deposit: 0, rent: 100, calm: 0 })
+    return { ...s, phase: 'night' as const, slots: 0, breakChoices: [] }
+  }
+  test('a rival who fills their bar takes the opening', () => {
+    const s = climbing()
+    s.career!.rival!.perf = 99
+    const t = E.reduce(s, { type: 'sleep' })
+    expect(t.career!.lostTo).toBe(1)
+    expect(t.career!.rival!.name).not.toBe(s.career!.rival!.name)
+  })
+  test('layoffs are announced, and good standing protects you', () => {
+    const s = climbing()
+    const c = s.career!
+    c.standing = 90
+    expect(E.layoffRisk(s)).toBeLessThan(0.05)
+    c.standing = 20
+    expect(E.layoffRisk(s)).toBeGreaterThan(0.5)
+    c.cuts = c.week + 4
+    expect(E.reduce(s, { type: 'sleep' }).report.join()).toContain('rightsizing')
+    c.cuts = c.week + 1
+    const ends = Array.from({ length: 30 }, (_, i) => E.reduce({ ...s, rng: i * 999 }, { type: 'sleep' }).end?.reason)
+    expect(ends).toContain('laidoff')
+    expect(ends).toContain(undefined)
+  })
+  test('quarterly goals are chosen, counted, and settled', () => {
+    let s = run({ type: 'sleep' }, { type: 'startDay' })(climbing())
+    expect(s.phase).toBe('review')
+    s = E.reduce(s, { type: 'chooseGoal', index: 0 })
+    expect(s.career!.goal!.due).toBe(s.career!.week + E.QUARTER - 1)
+    s.career!.goal = { id: 'grow', due: s.career!.week, done: 4 }
+    const t = E.reduce({ ...s, phase: 'night' }, { type: 'sleep' })
+    expect(t.career!.goalsMet).toBe(1)
+  })
+  test('saves from the first version still load and play on', () => {
+    for (const old of [fixture.act1, fixture.act2]) {
+      const s = E.migrateRun(old)!
+      expect(s.v).toBe(E.SAVE_VERSION)
+      expect(s.cash).toBe(old.cash)
+      const t = run({ type: 'goHome' }, { type: 'finishStory', choice: 0 }, { type: 'sleep' })(s)
+      expect(t.day + (t.career?.week ?? 0)).toBeGreaterThan(s.day + (s.career?.week ?? 0) - 1)
+      expect(E.advice(t)).toBeTruthy()
+    }
+    const lead = E.migrateRun(fixture.act2)!.career!
+    expect(lead.members).toHaveLength(3)
+    expect(lead.rival).toBeTruthy()
+    expect(E.migrateMeta(fixture.meta)).toMatchObject({ xp: fixture.meta.xp, stories: {}, history: [] })
+  })
+  test('achievements are found once', () => {
+    const s = { ...atDay(), milestones: ['firstOffer'] }
+    expect(E.newAchievements(E.newMeta(), s)).toContain('offer')
+    expect(E.newAchievements({ ...E.newMeta(), achievements: ['offer'] }, s)).not.toContain('offer')
   })
 })
 

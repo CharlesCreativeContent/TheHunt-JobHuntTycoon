@@ -1,11 +1,16 @@
 import { useSyncExternalStore } from 'react'
+import { ACHIEVEMENT } from '../content'
 import { CATALOG, DEFAULT_THEME, ITEM } from '../economy/catalog'
 import { buy, credit, migrateWallet, newWallet, type Wallet } from '../economy/wallet'
 import * as E from '../engine'
 import type { Action, Meta, PathId, RunState } from '../engine'
+import { play, setVolume } from '../platform/audio'
+import { setHaptics } from '../platform/haptics'
 import { storage, type Slot } from '../platform/storage'
+import { badges, clearFx, react } from './fx'
+import { DEFAULT_LOOK, type Look } from './scenes/Person'
 
-export interface Settings { untimed: boolean; theme: string }
+export interface Settings { untimed: boolean; theme: string; look: Look; music: number; effects: number; vibration: boolean; /** The guided first days. */ guide: boolean }
 export interface Game {
   ready: boolean
   run: RunState | null
@@ -15,15 +20,20 @@ export interface Game {
   /** Set when the device refuses to save, so the player can be told. */
   saveFailed: boolean
 }
-const defaults: Settings = { untimed: false, theme: DEFAULT_THEME }
+const SLOTS: Slot[] = ['run', 'meta', 'wallet', 'settings']
+const defaults: Settings = { untimed: false, theme: DEFAULT_THEME, look: DEFAULT_LOOK, music: 0.6, effects: 0.8, vibration: true, guide: true }
 let state: Game = { ready: false, run: null, meta: E.newMeta(), wallet: newWallet(), settings: defaults, saveFailed: false }
 const listeners = new Set<() => void>()
 
 function set(patch: Partial<Game>) {
   const before = state
   state = { ...state, ...patch }
+  if (state.settings !== before.settings || !before.ready) {
+    setVolume(state.settings.music, state.settings.effects)
+    setHaptics(state.settings.vibration)
+  }
   listeners.forEach((l) => l())
-  for (const slot of ['run', 'meta', 'wallet', 'settings'] as Slot[]) {
+  for (const slot of SLOTS) {
     if (before.ready && state[slot] !== before[slot])
       storage.save(slot, state[slot]).catch(() => {
         if (!state.saveFailed) set({ saveFailed: true })
@@ -32,31 +42,70 @@ function set(patch: Partial<Game>) {
 }
 export const useGame = () => useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), () => state)
 
+function readSettings(raw: unknown): Settings {
+  const s = { ...defaults, ...(raw as Partial<Settings> | null) }
+  const look = { ...DEFAULT_LOOK, ...s.look }
+  for (const k of Object.keys(DEFAULT_LOOK) as (keyof Look)[]) if (!Number.isInteger(look[k]) || look[k] < 0) look[k] = DEFAULT_LOOK[k]
+  return { ...s, look }
+}
 export async function loadGame() {
-  const [run, meta, wallet, settings] = await Promise.all((['run', 'meta', 'wallet', 'settings'] as Slot[]).map((s) => storage.load(s).catch(() => null)))
-  set({ run: E.migrateRun(run), meta: E.migrateMeta(meta), wallet: migrateWallet(wallet), settings: { ...defaults, ...(settings as Partial<Settings> | null) } })
+  const [run, meta, wallet, settings] = await Promise.all(SLOTS.map((s) => storage.load(s).catch(() => null)))
+  set({ run: E.migrateRun(run), meta: E.migrateMeta(meta), wallet: migrateWallet(wallet), settings: readSettings(settings) })
   set({ ready: true })
 }
 
 export function dispatch(action: Action) {
-  if (!state.run) return
-  const run = E.reduce(state.run, action)
-  if (run === state.run) return
+  const prev = state.run
+  if (!prev) return
+  const run = E.reduce(prev, action)
+  if (run === prev) return
+  let meta = E.recordRun(state.meta, run)
+  const won = E.newAchievements(meta, run)
+  if (won.length) meta = { ...meta, achievements: [...meta.achievements, ...won] }
   // Ticket ids are stable, so crediting the full list after every action is safe.
-  const wallet = E.ticketGrants(run).reduce((w, g) => credit(w, 'earned', g.id, g.amount, g.reason), state.wallet)
-  set({ run, wallet, meta: E.recordRun(state.meta, run) })
+  const grants = [...E.ticketGrants(run), ...meta.achievements.filter((id) => ACHIEVEMENT[id]).map((id) => ({ id: `ach:${id}`, amount: ACHIEVEMENT[id].tickets, reason: ACHIEVEMENT[id].name }))]
+  const wallet = grants.reduce((w, g) => credit(w, 'earned', g.id, g.amount, g.reason), state.wallet)
+  set({ run, wallet, meta })
+  react(action, prev, run)
+  badges(won)
 }
 export function startRun(path: PathId, friend: string) {
+  clearFx()
   set({ run: E.newRun(state.meta, path, friend, (Math.random() * 2 ** 31) | 0) })
 }
-export const clearRun = () => set({ run: null })
-export const buyLesson = (id: string) => set({ meta: E.buyLesson(state.meta, id) })
+export const clearRun = () => { clearFx(); set({ run: null }) }
+export function buyLesson(id: string) {
+  const meta = E.buyLesson(state.meta, id)
+  if (meta !== state.meta) { play('level'); set({ meta }) }
+}
 export const changeSettings = (patch: Partial<Settings>) => set({ settings: { ...state.settings, ...patch } })
 export function buyItem(id: string) {
   const wallet = buy(state.wallet, ITEM[id])
-  if (wallet !== state.wallet) set({ wallet, settings: ITEM[id].kind === 'theme' ? { ...state.settings, theme: id } : state.settings })
+  if (wallet === state.wallet) return
+  play('ticket')
+  set({ wallet, settings: ITEM[id].kind === 'theme' ? { ...state.settings, theme: id } : state.settings })
 }
-export const resetAll = () => set({ run: null, meta: E.newMeta(), wallet: newWallet(), settings: defaults })
+export const resetAll = () => { clearFx(); set({ run: null, meta: E.newMeta(), wallet: newWallet(), settings: defaults }) }
+
+/** The whole save as one piece of text, for moving to another device. */
+export function exportSave() {
+  const bytes = new TextEncoder().encode(JSON.stringify({ game: 'thehunt', v: 1, run: state.run, meta: state.meta, wallet: state.wallet, settings: state.settings }))
+  let text = ''
+  for (const b of bytes) text += String.fromCharCode(b)
+  return btoa(text)
+}
+/** Replaces everything with an exported save. Returns false, changing nothing, if the text isn't one. */
+export function importSave(text: string): boolean {
+  try {
+    const raw = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text.replace(/\s/g, '')), (c) => c.charCodeAt(0))))
+    if (raw?.game !== 'thehunt' || typeof raw.meta?.v !== 'number') return false
+    clearFx()
+    set({ run: E.migrateRun(raw.run), meta: E.migrateMeta(raw.meta), wallet: migrateWallet(raw.wallet), settings: readSettings(raw.settings) })
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** Current room colors, falling back if a saved theme no longer exists or isn't owned. */
 export function themeColors(g: Game) {

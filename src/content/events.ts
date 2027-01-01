@@ -1,4 +1,5 @@
 import type { GameEvent } from '../engine/types'
+import { MORE_EVENTS } from './events-more'
 
 export const EVENTS: GameEvent[] = [
   { id: 'fridge', act: 1, title: 'The last yogurt', text: 'You ate the last yogurt. It had a name on it. The name was not yours.', choices: [
@@ -65,5 +66,6 @@ export const EVENTS: GameEvent[] = [
   { id: 'award', act: 2, title: 'Employee of the Month', text: 'It is you, or the coffee machine. The vote is close.', choices: [
     { label: 'Campaign', chance: 0.55, result: 'A parking space and a laminated photo.', effect: { standing: 10 }, fail: { result: 'The coffee machine gives a better speech.', effect: { standing: -2, stress: 4 } } },
     { label: 'Vote for the machine', result: 'It earned this.', effect: { stress: -6 } } ] },
+  ...MORE_EVENTS,
 ]
 export const EVENT = Object.fromEntries(EVENTS.map((e) => [e.id, e])) as Record<string, GameEvent>
