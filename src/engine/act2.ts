@@ -1,7 +1,11 @@
-import { BREAKS, COMPANIES, COMPANY, EVENTS, PATHS, PROJECTS } from '../content'
-import { clamp, milestone, mod, toast } from './helpers'
+import { AI_BAR } from './ai'
+import { BREAKS, COMPANIES, COMPANY, PATHS, PROJECTS } from '../content'
+import { clamp, milestone, mod, news, toast } from './helpers'
 import { makeInterview } from './hiring'
-import { int, pick, roll, sample, shuffle } from './rng'
+import { pickEvent } from './events'
+import { countGoal, layoffs, makeMembers, makeRival, quarter, rivalWeek } from './rivals'
+import { int, roll, sample, shuffle } from './rng'
+import type { Part } from './hiring'
 import type { Apartment, Career, EndReason, ProjectCard, RunState } from './types'
 
 export const WEEK_SLOTS = 3
@@ -41,10 +45,11 @@ export function enterAct2(s: RunState, apt: Apartment) {
   s.career = {
     company, level: 0, week: 1, weekInLevel: 1, pay: 0, rent: apt.rent, calm: apt.calm, home: 1,
     perf: 0, standing: clamp(50 + (s.rep[company] ?? 0) / 3), stress: clamp(45 - s.morale / 4),
-    team: 0, teamMorale: 70, delegating: false, project: null, options: [], hopOffer: null,
+    members: [], rival: null, lostTo: 0, goal: null, goalChoices: [], goalsMet: 0, reviewDue: false, cuts: int(s, 9, 12), teamMorale: 70, delegating: false, project: null, options: [], hopOffer: null,
   }
   s.career.pay = weeklyPay(s, s.career)
   s.career.options = makeProjects(s)
+  s.career.rival = makeRival(s, 0)
   s.listings = []
   s.apps = []
   s.challenge = null
@@ -61,10 +66,11 @@ export function offerBreaks(s: RunState, otherwise: 'morning' | 'day') {
 }
 
 export const workOutput = (s: RunState, skill = s.career?.project?.skill) =>
-  skill ? Math.round((9 + s.skills[skill] * 4.2) * (1 + mod(s, 'workOutput')) * (s.career!.stress > 75 ? 0.75 : 1)) : 0
+  skill ? Math.round((9 + s.skills[skill] * 4.2) * (1 + mod(s, 'workOutput')) * (s.career!.stress > 75 ? 0.75 : 1)) + (s.career?.rival?.ally ? 4 : 0) : 0
 export const workStress = (s: RunState) => Math.max(4, 15 + s.career!.level * 2 + mod(s, 'stressWork') - Math.floor(s.skills.grit / 2))
-/** Weekly project progress from your team when you delegate. */
-export const teamOutput = (s: RunState) => Math.round(s.career!.team * 7 * (s.career!.teamMorale / 100 + 0.3))
+/** Weekly project progress from your team when you delegate. People do twice as much in their own field. */
+export const teamOutput = (s: RunState, skill = s.career!.project?.skill) =>
+  Math.round(s.career!.members.reduce((t, m) => t + (m.skill === skill ? 10 : 5), 0) * (s.career!.teamMorale / 100 + 0.3))
 
 export function advanceProject(s: RunState, by: number) {
   const c = s.career!
@@ -72,6 +78,7 @@ export function advanceProject(s: RunState, by: number) {
   c.project.done += by
   if (c.project.done < c.project.size) return false
   const p = c.project
+  countGoal(c, 'projects')
   c.perf = clamp(c.perf + p.perf)
   c.standing = clamp(c.standing + 5)
   c.project = null
@@ -94,24 +101,24 @@ export function promotionBlockers(s: RunState): string[] {
 export function promotionEdge(s: RunState, hop = false) {
   const c = s.career!
   const p = PROMOTION[c.level]
-  const parts = [
-    { label: 'Top career skill', value: Math.min(16, Math.round((topSkill(s) / p.skill) * 14)) },
-    { label: 'People skill', value: Math.min(8, s.skills.talk) },
+  const parts: Part[] = [
+    { label: 'Top career skill', value: Math.min(16, Math.round((topSkill(s) / p.skill) * 14)), tip: 'Study your strongest skill. Worth up to 16.' },
+    { label: 'People skill', value: Math.min(8, s.skills.talk), tip: 'One point a level, up to 8.' },
     hop
       ? { label: 'Reputation there', value: clamp(Math.round((s.rep[c.hopOffer ?? ''] ?? 0) / 4), -12, 12) }
-      : { label: 'Standing', value: Math.round(c.standing / 9) },
-    { label: 'Stress', value: -Math.round(c.stress / 14) },
+      : { label: 'Standing', value: Math.round(c.standing / 9), tip: 'Coffee with the right people. Worth up to 11.' },
+    { label: 'Stress', value: -Math.round(c.stress / 14), tip: 'Rest before you ask.' },
     { label: 'Perks', value: mod(s, 'interview') },
   ].filter((x) => x.value !== 0)
-  return { parts, total: parts.reduce((t, x) => t + x.value, 0), need: p.mark + (hop ? 4 : 0) + s.heat * 3 }
+  return { parts, total: parts.reduce((t, x) => t + x.value, 0), need: p.mark + (hop ? 4 : 0) + s.heat * 3 + (s.ai ? AI_BAR.later : 0) }
 }
 
 export function beginPromotion(s: RunState, hop: boolean) {
   const c = s.career!
-  const kind = (['star', 'skill', 'room', 'star'] as const)[c.level]
+  const kind = (['star', 'group', 'room', 'group'] as const)[c.level]
   const title = jobTitle(s, c.level + 1)
   s.interview = hop
-    ? makeInterview(s, { type: 'hop', company: c.hopOffer! }, c.hopOffer!, title, 'room')
+    ? makeInterview(s, { type: 'hop', company: c.hopOffer! }, c.hopOffer!, title, c.level >= 1 ? 'group' : 'room')
     : makeInterview(s, { type: 'promotion' }, c.company, title, kind)
   s.phase = 'interview'
 }
@@ -127,11 +134,12 @@ export function promote(s: RunState, newCompany?: string): boolean {
   if (newCompany) {
     c.company = newCompany
     c.standing = 50
-    c.team = 0
+    c.members = []
   }
   c.pay = weeklyPay(s, c)
   c.stress = clamp(c.stress - 12)
-  if (c.level >= 2) c.team = [0, 0, 3, 6, 9][c.level]
+  if (c.level >= 2) c.members = makeMembers(s, [0, 0, 3, 5, 6][c.level], c.members)
+  c.rival = c.level < 4 ? makeRival(s, c.level) : null
   c.teamMorale = 70
   c.options = makeProjects(s)
   milestone(s, `level${c.level}`)
@@ -142,49 +150,51 @@ export function promote(s: RunState, newCompany?: string): boolean {
 export function nextWeek(s: RunState): EndReason | null {
   const c = s.career!
   s.report = []
+  s.quiet = 0
   const net = c.pay - c.rent - 150
   s.cash = Math.max(0, s.cash + net)
-  s.report.push(`Payday: $${c.pay}. After rent and food you kept $${net}.`)
+  news(s, `Payday: $${c.pay}. After rent and food you kept $${net}.`, true)
   c.stress = clamp(c.stress - 2 - c.calm)
   const overdue = Math.max(0, c.weekInLevel - PATIENT_WEEKS)
   const fade = Math.max(0, 5 + c.level * 1.2 + s.heat * 0.5 + mod(s, 'standingDecay')) + overdue * 1.5
   c.standing = clamp(c.standing - fade)
 
-  if (c.delegating && c.team && c.project) {
+  if (c.delegating && c.members.length && c.project) {
     const out = teamOutput(s)
     const name = c.project.name
     const finished = advanceProject(s, out)
     c.teamMorale = clamp(c.teamMorale - 9)
-    s.report.push(finished ? `Your team finished "${name}" without you. Proud, and slightly worried.` : `Your team moved the project ahead by ${out}.`)
+    news(s, finished ? `Your team finished "${name}" without you. Proud, and slightly worried.` : `Your team moved the project ahead by ${out}.`, !finished)
     if (c.teamMorale <= 15) {
       c.delegating = false
       c.standing = clamp(c.standing - 12)
-      s.report.push('Your team is exhausted and told HR so. Standing -12. Delegating is paused.')
+      news(s, 'Your team is exhausted and told HR so. Standing -12. Delegating is paused.')
     }
-  } else if (c.team) c.teamMorale = clamp(c.teamMorale + 3)
+  } else if (c.members.length) c.teamMorale = clamp(c.teamMorale + 3)
 
   if (c.project) {
     c.project.due--
     if (c.project.due <= 0) {
       c.standing = clamp(c.standing - 14)
       c.stress = clamp(c.stress + 6)
-      s.report.push(`"${c.project.name}" missed its deadline. Standing -14.`)
+      news(s, `"${c.project.name}" missed its deadline. Standing -14.`)
       c.project = null
       c.options = makeProjects(s)
     }
   }
+  rivalWeek(s, c)
   c.week++
   c.weekInLevel++
-  if (c.weekInLevel === PATIENT_WEEKS) s.report.push('HR asks about your "growth trajectory". Standing will fade faster until you are promoted.')
+  quarter(s, c)
+  const cut = layoffs(s, c)
+  if (c.weekInLevel === PATIENT_WEEKS) news(s, 'HR asks about your "growth trajectory". Standing will fade faster until you are promoted.')
   if (c.stress >= 100) return 'burnout'
-  if (c.standing <= 0) return 'laidoff'
-  if (c.stress > 75) s.report.push('You are close to burning out. Work is slower until you recover.')
-  if (c.standing < 20) s.report.push('Someone has booked a meeting with you called "Chat". Standing is very low.')
+  if (cut || c.standing <= 0) return 'laidoff'
+  if (c.stress > 75) news(s, 'You are close to burning out. Work is slower until you recover.')
+  if (c.standing < 20) news(s, 'Someone has booked a meeting with you called "Chat". Standing is very low.')
 
   if (roll(s, 0.5)) {
-    const pool = EVENTS.filter((e) => e.act === 2 && !s.seenEvents.slice(-5).includes(e.id))
-    s.event = pick(s, pool).id
-    s.seenEvents.push(s.event)
+    pickEvent(s, 2)
   }
   return null
 }

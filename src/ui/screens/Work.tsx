@@ -1,7 +1,9 @@
 import { COMPANY, SKILLS } from '../../content'
 import * as E from '../../engine'
 import type { RunState } from '../../engine'
-import { ActionCard, Meter } from '../bits'
+import { GOALS, RIVAL_STYLE } from '../../content'
+import { ActionCard, Meter, Why } from '../bits'
+import { Avatar, BotAvatar } from '../scenes/Person'
 import { dispatch } from '../store'
 import { SkillList } from './You'
 
@@ -16,7 +18,7 @@ export function Work({ run: s }: { run: RunState }) {
   const promo = (
     <section className="card promo">
       <h2>Next: {E.jobTitle(s, Math.min(4, c.level + 1))}</h2>
-      {blockers.length ? <><p>Before you can ask, you need:</p><ul>{blockers.map((b) => <li key={b}>{b}</li>)}</ul></> : <p>You bring {edge.total} points and need {edge.need}. A perfect interview adds {E.PLAY_POINTS}.</p>}
+      {blockers.length ? <><p>Before you can ask, you need:</p><ul>{blockers.map((b) => <li key={b}>{b}</li>)}</ul></> : <Why summary={<>You bring <b>{edge.total}</b> of {edge.need} points. The interview adds up to {E.PLAY_POINTS}.</>} parts={edge.parts} />}
       <p className="fine">{late > 0 ? 'You have been at this level too long. Standing fades faster every week.' : `The company expects a promotion within ${1 - late} week${late === 0 ? '' : 's'}.`}</p>
       {s.phase === 'day' && <button className="primary wide" disabled={!!blockers.length} aria-disabled={out} onClick={() => dispatch({ type: 'promotion' })}>Ask for the promotion (1 slot)</button>}
     </section>
@@ -28,6 +30,18 @@ export function Work({ run: s }: { run: RunState }) {
       {s.phase === 'day' && <button className="secondary wide" disabled={!hopReady} aria-disabled={out} onClick={() => dispatch({ type: 'takeHop' })}>Interview there (1 slot)</button>}
     </section>
   )
+  const goal = E.goalProgress(c)
+  const risk = Math.round(E.layoffRisk(s) * 100)
+  const quarter = (
+    <>
+      {E.layoffNear(c) && (
+        <section className={`card warn${risk > 25 ? ' high' : ''}`}><h2>Layoffs {c.cuts === c.week ? 'this week' : `in ${c.cuts - c.week} week${c.cuts - c.week > 1 ? 's' : ''}`}</h2><p>Your risk is <b>{risk}%</b>. Raise your standing to lower it.</p></section>
+      )}
+      {c.goal && goal && (
+        <section className={`card goal${goal.met ? ' met' : ''}`}><h2>{GOALS[c.goal.id].name}</h2><p>{GOALS[c.goal.id].text}. Now: {goal.have}{goal.met ? ', on track' : ''}.</p><p className="fine">Review {c.goal.due - c.week <= 0 ? 'at the end of this week' : `in ${c.goal.due - c.week + 1} weeks`}</p></section>
+      )}
+    </>
+  )
   if (s.phase === 'night')
     return (
       <>
@@ -36,7 +50,7 @@ export function Work({ run: s }: { run: RunState }) {
           <ActionCard icon="phone" title="Take a recruiter call" text={c.hopOffer ? 'You have an offer to answer' : 'Might lead to a bigger job elsewhere'} cost="1 slot" dim={out || !!c.hopOffer} onClick={() => dispatch({ type: 'recruiterCall' })} />
         </div>
         <SkillList run={s} study />
-        {hop}{promo}
+        {quarter}{hop}{promo}
       </>
     )
   return (
@@ -56,9 +70,19 @@ export function Work({ run: s }: { run: RunState }) {
       <div className="actions">
         <ActionCard icon="case" title="Work on it" text={c.project ? `Progress +${E.workOutput(s)}` : 'Pick a project first'} cost={`1 slot, stress +${E.workStress(s)}`} dim={out || !c.project} onClick={() => dispatch({ type: 'work' })} />
         <ActionCard icon="coffee" title="Coffee with a boss" text={`Standing +${9 + Math.round(s.skills.talk * 1.2)}`} cost="1 slot, stress +3" dim={out} onClick={() => dispatch({ type: 'politics' })} />
-        {c.team > 0 && <ActionCard icon="people" title="Support your team" text={`Team morale ${Math.round(c.teamMorale)}, +24`} cost="1 slot" dim={out} onClick={() => dispatch({ type: 'mentor' })} />}
-        {c.team > 0 && <ActionCard hot={c.delegating} icon="gear" title={c.delegating ? 'Delegating: on' : 'Delegate'} text={`Team of ${c.team} adds ${E.teamOutput(s)} a week, costs 9 morale`} cost="Free" onClick={() => dispatch({ type: 'toggleDelegate' })} />}
+        {c.members.length > 0 && <ActionCard icon="people" title="Support your team" text={`Team morale ${Math.round(c.teamMorale)}, +24`} cost="1 slot" dim={out} onClick={() => dispatch({ type: 'mentor' })} />}
+        {c.members.length > 0 && <ActionCard hot={c.delegating} icon="gear" title={c.delegating ? 'Delegating: on' : 'Delegate'} text={`Your team adds ${E.teamOutput(s)} a week, costs 9 morale`} cost="Free" onClick={() => dispatch({ type: 'toggleDelegate' })} />}
       </div>
+      {quarter}
+      {c.rival && (
+        <section className={`card rival${c.rival.ally ? ' ally' : c.rival.perf >= 75 ? ' close' : ''}`}>
+          {c.rival.bot ? <BotAvatar face={c.rival.ally || c.rival.perf >= 75 ? 'happy' : 'calm'} size={64} /> : <Avatar look={c.rival.look} face={c.rival.ally ? 'happy' : c.rival.perf >= 75 ? 'skeptical' : 'calm'} suit={c.level >= 2} size={64} />}
+          <div><h2>{c.rival.name}</h2><p>{c.rival.ally ? `${c.rival.bot ? 'Reports to you now' : 'On your side now'}. Your projects go faster.` : `${RIVAL_STYLE[c.rival.style].text}. Wants the same promotion.`}</p>
+            {!c.rival.ally && <Meter label={c.rival.bot ? 'Its progress' : 'Their progress'} value={c.rival.perf} tone="rose" />}</div>
+          {!c.rival.ally && <div className="pair"><button className="secondary" disabled={c.rival.asked} aria-disabled={out} onClick={() => dispatch({ type: 'rival', move: 'befriend' })}>{c.rival.bot ? (c.rival.asked ? 'Tried to manage it' : 'Take charge of it') : c.rival.asked ? 'Tried lunch' : 'Ask to lunch'}<small>{c.rival.bot ? (c.rival.asked ? 'It declined' : '1 slot, uses your best skill') : c.rival.asked ? 'They passed' : '1 slot, might win them over'}</small></button><button className="secondary" aria-disabled={out} onClick={() => dispatch({ type: 'rival', move: 'compete' })}>{c.rival.bot ? 'Outshine it' : 'Outshine them'}<small>1 slot, stress +6</small></button></div>}
+        </section>
+      )}
+      {c.members.length > 0 && <section className="card"><h2>Your team</h2><ul className="team">{c.members.map((m) => <li key={m.name} className={m.skill === c.project?.skill ? 'fit' : ''}><Avatar look={m.look} face={c.teamMorale > 60 ? 'happy' : c.teamMorale < 30 ? 'tired' : 'calm'} size={54} /><b>{m.name.split(' ')[0]}</b><small>{SKILLS[m.skill].name}</small></li>)}</ul><p className="fine">People do twice as much on projects in their own field.</p></section>}
       {hop}{promo}
     </>
   )

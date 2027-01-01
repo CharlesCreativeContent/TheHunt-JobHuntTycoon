@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest'
-import { BULLETS, EVENTS, LESSONS, MOODS, PATHS, pathSkills, QUESTIONS } from '../src/content'
+import { BOT_TELLS, BULLETS, EVENTS, GHOST_BLURBS, LESSONS, MOODS, PATHS, pathSkills, QUESTIONS, SHIFTS } from '../src/content'
+import { pickEvent } from '../src/engine/events'
+import { makeDrill } from '../src/engine/drills'
+import fixture from './fixtures/save-v1.json'
+import fixture2 from './fixtures/save-v2.json'
 import * as E from '../src/engine'
 import type { Action, RunState } from '../src/engine'
 
@@ -78,10 +82,15 @@ describe('interviews and offers', () => {
     const l = s.listings[0]
     l.company = 'crumbly'
     s.skills.code = s.skills.data = s.skills.systems = s.skills.talk = 6
+    s.practice = round - 1
     const app = E.sendApplication(s, l)
-    Object.assign(app, { status: 'interview', round, day: s.day + 1, lies: 0 })
+    Object.assign(app, { status: 'interview', round, day: s.day + 1, lies: 0, lift: round === 2 ? 8 : 0 })
     return run({ type: 'startInterview', listing: l.id }, { type: 'finishInterview', score })(s)
   }
+  test('someone skilled and sharp can pass their very first interview without any help', () => {
+    const s = withInterview(1, 1)
+    expect([s.practice, s.apps[0].round]).toEqual([1, 2])
+  })
   test('a strong first round leads to a final, and a strong final to an offer', () => {
     expect(withInterview(1, 1).apps[0]).toMatchObject({ status: 'interview', round: 2 })
     expect(withInterview(1, 2).apps[0].status).toBe('offer')
@@ -170,10 +179,361 @@ describe('progress between runs', () => {
   })
 })
 
+describe('new systems', () => {
+  const offered = (talk = 4) => {
+    const s = atDay()
+    s.skills.talk = talk
+    s.skills.code = s.skills.data = s.skills.systems = 6
+    const app = E.sendApplication(s, s.listings[0])
+    Object.assign(app, { status: 'offer', day: s.day + 3 })
+    return E.reduce(s, { type: 'haggle', listing: app.listing.id })
+  }
+  test('negotiating can raise an offer but never past the ceiling', () => {
+    let s = offered()
+    expect(s.phase).toBe('negotiate')
+    const { ceiling, base } = s.negotiation!
+    s = run({ type: 'negotiate', move: 'quiet' }, { type: 'negotiate', move: 'evidence' })(s)
+    expect(s.negotiation!.offer).toBeGreaterThan(base)
+    expect(s.negotiation!.offer).toBeLessThanOrEqual(ceiling)
+    const offer = s.negotiation!.offer
+    s = E.reduce(s, { type: 'negotiate', move: 'done' })
+    expect([s.phase, s.apps[0].listing.pay]).toEqual(['day', offer])
+  })
+  test('pushing too hard falls back to the first number', () => {
+    const s = offered(0)
+    s.negotiation!.ceiling = s.negotiation!.base
+    const t = run({ type: 'negotiate', move: 'ask30' }, { type: 'negotiate', move: 'ask20' })(s)
+    expect(t.negotiation).toMatchObject({ over: true, offer: t.negotiation!.base })
+  })
+  test('a near miss stings less and teaches something', () => {
+    const play = (score: number) => {
+      const s = atDay()
+      s.practice = 2
+      s.listings[0].company = 'crumbly'
+      for (const k in s.skills) s.skills[k as E.SkillId] = 5
+      const app = E.sendApplication(s, s.listings[0])
+      Object.assign(app, { status: 'interview', day: s.day + 1, lies: 0 })
+      const edge = E.interviewEdge(s, app)
+      const want = (edge.need - 2 - edge.total) / E.PLAY_POINTS
+      return { s, t: run({ type: 'startInterview', listing: app.listing.id }, { type: 'finishInterview', score: score ? want : 0 })(s), want }
+    }
+    const near = play(1)
+    expect(near.want).toBeLessThanOrEqual(1)
+    expect(near.t.toast!.text).toContain('So close')
+    expect(near.t.morale).toBeGreaterThan(play(0).t.morale)
+  })
+  test('friend stories open on time, once, and finish with a lasting perk', () => {
+    let s: RunState = { ...atDay(), day: 4 }
+    s = E.reduce(s, { type: 'goHome' })
+    expect(s.phase).toBe('story')
+    s = E.reduce(s, { type: 'finishStory', choice: 0 })
+    expect([s.phase, s.story.seen]).toEqual(['night', 1])
+    const meta = { ...E.newMeta(), stories: { sam: 3 } }
+    expect(E.newRun(meta, 'tech', 'sam', 1).morale).toBe(E.newRun(E.newMeta(), 'tech', 'sam', 1).morale + 8)
+  })
+  test('three full days in a row build momentum', () => {
+    let s = atDay()
+    for (let d = 0; d < 3; d++) {
+      s = { ...s, phase: 'day', slots: 0, event: null, story: { base: 3, seen: 0 } }
+      s = E.reduce(s, { type: 'goHome' })
+      s = E.reduce({ ...s, slots: 0 }, { type: 'sleep' })
+    }
+    expect(s.streak).toBe(3)
+    expect(s.log.map((l) => l.text).join()).toContain('momentum')
+  })
+  const climbing = () => {
+    const s = atDay()
+    s.job = { listing: s.listings[0], startDay: 1, owed: 0 }
+    E.enterAct2(s, { id: 1, name: '', quirk: '', deposit: 0, rent: 100, calm: 0 })
+    return { ...s, phase: 'night' as const, slots: 0, breakChoices: [] }
+  }
+  test('a rival who fills their bar takes the opening', () => {
+    const s = climbing()
+    s.career!.rival!.perf = 99
+    const t = E.reduce(s, { type: 'sleep' })
+    expect(t.career!.lostTo).toBe(1)
+    expect(t.career!.rival!.name).not.toBe(s.career!.rival!.name)
+  })
+  test('layoffs are announced, and good standing protects you', () => {
+    const s = climbing()
+    const c = s.career!
+    c.standing = 90
+    expect(E.layoffRisk(s)).toBeLessThan(0.05)
+    c.standing = 20
+    expect(E.layoffRisk(s)).toBeGreaterThan(0.5)
+    c.cuts = c.week + 4
+    expect(E.reduce(s, { type: 'sleep' }).report.join()).toContain('rightsizing')
+    c.cuts = c.week + 1
+    const ends = Array.from({ length: 30 }, (_, i) => E.reduce({ ...s, rng: i * 999 }, { type: 'sleep' }).end?.reason)
+    expect(ends).toContain('laidoff')
+    expect(ends).toContain(undefined)
+  })
+  test('quarterly goals are chosen, counted, and settled', () => {
+    let s = run({ type: 'sleep' }, { type: 'startDay' })(climbing())
+    expect(s.phase).toBe('review')
+    s = E.reduce(s, { type: 'chooseGoal', index: 0 })
+    expect(s.career!.goal!.due).toBe(s.career!.week + E.QUARTER - 1)
+    s.career!.goal = { id: 'grow', due: s.career!.week, done: 4 }
+    const t = E.reduce({ ...s, phase: 'night' }, { type: 'sleep' })
+    expect(t.career!.goalsMet).toBe(1)
+  })
+  test('saves from the first version still load and play on', () => {
+    for (const old of [fixture.act1, fixture.act2]) {
+      const s = E.migrateRun(old)!
+      expect(s.v).toBe(E.SAVE_VERSION)
+      expect(s.cash).toBe(old.cash)
+      const t = run({ type: 'goHome' }, { type: 'finishStory', choice: 0 }, { type: 'sleep' })(s)
+      expect(t.day + (t.career?.week ?? 0)).toBeGreaterThan(s.day + (s.career?.week ?? 0) - 1)
+      expect(E.advice(t)).toBeTruthy()
+    }
+    const lead = E.migrateRun(fixture.act2)!.career!
+    expect(lead.members).toHaveLength(3)
+    expect(lead.rival).toBeTruthy()
+    expect(E.migrateMeta(fixture.meta)).toMatchObject({ xp: fixture.meta.xp, stories: {}, history: [] })
+  })
+  test('achievements are found once', () => {
+    const s = { ...atDay(), milestones: ['firstOffer'] }
+    expect(E.newAchievements(E.newMeta(), s)).toContain('offer')
+    expect(E.newAchievements({ ...E.newMeta(), achievements: ['offer'] }, s)).not.toContain('offer')
+  })
+})
+
 test('content is complete', () => {
   for (const p of Object.keys(PATHS) as (keyof typeof PATHS)[])
     for (const k of pathSkills(p)) expect(BULLETS.filter((b) => b.skill === k).length).toBe(2)
   for (const e of EVENTS) for (const c of e.choices) expect(c.chance === undefined).toBe(c.fail === undefined)
   for (const l of LESSONS) if (l.needs) expect(LESSONS.some((x) => x.id === l.needs)).toBe(true)
   for (const q of QUESTIONS) expect(Object.keys(q.a)).toHaveLength(4)
+})
+
+test.each([['version 1', fixture], ['version 2', fixture2]])('a run saved by %s loads and plays on to its end', async (_, f) => {
+  const { decide, SENSIBLE } = await import('./bots')
+  for (const raw of [f.act1, f.act2]) {
+    let s = E.migrateRun(raw)!
+    expect(s.v).toBe(E.SAVE_VERSION)
+    expect(s.cash).toBe(raw.cash)
+    const r = { rng: 3 }
+    for (let i = 0; i < 4000 && s.phase !== 'ended'; i++) s = E.reduce(s, decide(s, SENSIBLE, r))
+    expect(s.end).not.toBeNull()
+    expect(E.lookBack(s, E.migrateMeta(f.meta)).bottleneck).toBeTruthy()
+  }
+})
+test('odds shown to the player are the odds the game uses', () => {
+  const s = atDay()
+  for (const l of s.listings) {
+    const m = E.resumeMatch(s, l).score
+    const sum = E.replyParts(s, l, m).reduce((t, p) => t + p.value, 0)
+    expect(E.replyChance(s, l, m)).toBeCloseTo(Math.min(0.95, Math.max(0.03, sum)))
+  }
+})
+test('looking back suggests a lesson that can be learned', () => {
+  const s = run({ type: 'endRun' })(atDay())
+  const meta = E.recordRun(E.newMeta(), s)
+  const { lesson } = E.lookBack(s, meta)
+  expect(lesson && E.lessonStatus(meta, lesson).locked).toBe(false)
+})
+
+describe('choices that matter', () => {
+  const night = (): RunState => ({ ...atDay(), phase: 'night', slots: 2 })
+  test('each gig pays what it says, and leaves the list for the day', () => {
+    for (const shift of SHIFTS) {
+      const s = { ...atDay(), shifts: [shift.id] }
+      const terms = E.shiftTerms(s, shift.id)
+      const t = E.reduce(s, { type: 'gig', shift: shift.id })
+      expect([t.cash - s.cash, s.energy - t.energy, t.shifts]).toEqual([terms.pay, terms.energy, []])
+      expect(E.reduce(t, { type: 'gig', shift: shift.id })).toBe(t)
+    }
+    expect(E.newRun(E.newMeta(), 'tech', 'sam', 3).shifts).toHaveLength(3)
+  })
+  test('deep study asks a question, and the answer decides how much you learn', () => {
+    const s = E.reduce(night(), { type: 'study', skill: 'data', deep: true })
+    expect([s.phase, s.slots]).toEqual(['drill', 1])
+    const gain = (right: boolean) => { const t = E.reduce(s, { type: 'finishDrill', right }); expect(t.phase).toBe('night'); return t.skills.data * 10 + (t.study.data ?? 0) }
+    expect(gain(true)).toBeGreaterThan(gain(false))
+  })
+  test('practice questions always have one right answer among different options', () => {
+    const r = { rng: 5 }
+    for (const p of Object.keys(PATHS) as (keyof typeof PATHS)[]) for (const k of pathSkills(p)) for (let i = 0; i < 150; i++) {
+      const q = makeDrill(r, k)
+      expect(new Set(q.options).size).toBe(q.options.length)
+      expect(q.options.length).toBeGreaterThanOrEqual(3)
+      expect(q.options[q.answer]).toBeTruthy()
+      for (const o of q.options) expect(o).not.toMatch(/NaN|undefined|Infinity|-\d/)
+    }
+  })
+  test('preparing shows the real interview and is worth points', () => {
+    let s = night()
+    const app = E.sendApplication(s, s.listings[0])
+    Object.assign(app, { status: 'interview', day: s.day + 1 })
+    const before = E.interviewEdge(s, app).total
+    s = E.reduce(s, { type: 'prep', listing: app.listing.id })
+    expect(E.interviewEdge(s, s.apps[0]).total).toBe(before + E.PREP_POINTS)
+    const game = s.apps[0].prep
+    s = E.reduce({ ...s, phase: 'day', slots: 1 }, { type: 'startInterview', listing: app.listing.id })
+    expect(s.interview!.game).toEqual(game)
+  })
+  test('no question comes back until the pool runs out', () => {
+    const s = atDay()
+    const seen = Array.from({ length: Math.floor(QUESTIONS.length / 3) }, () => E.makeGame(s, 'room', 'tech').rounds.map((r) => (r as E.RoomRound).question)).flat()
+    expect(new Set(seen).size).toBe(seen.length)
+    for (let i = 0; i < 30; i++) expect(new Set(E.makeGame(s, 'skill', 'tech').rounds.map((r) => (r as E.QuizRound).prompt)).size).toBe(3)
+  })
+  test('sending the best applications picks the best chances', () => {
+    let s = E.reduce(atDay(), { type: 'browse' })
+    const top = Math.max(...s.listings.map((l) => E.replyChance(s, l, E.resumeMatch(s, l).score)))
+    s = E.reduce(s, { type: 'applyBest' })
+    expect(s.apps).toHaveLength(E.applyBatch(s))
+    expect(Math.max(...s.apps.map((a) => E.replyChance(s, a.listing, a.match)))).toBeCloseTo(top)
+  })
+  test('a quiet night goes straight to the next day, and real news stops for a report', () => {
+    const phases = { quiet: 0, report: 0 }
+    for (let seed = 1; seed < 60; seed++) {
+      const s: RunState = { ...atDay(seed), phase: 'night', slots: 0, day: 5 }
+      if (seed % 2) { const app = E.sendApplication(s, s.listings[0]); Object.assign(app, { willReply: true, day: 6 }) }
+      const t = E.reduce(s, { type: 'sleep' })
+      if (seed % 2) { expect(t.phase).toBe('morning'); phases.report++ } else if (t.phase !== 'morning') { expect(['day', 'event']).toContain(t.phase); expect(t.slots).toBe(3); phases.quiet++ }
+    }
+    expect(phases.quiet).toBeGreaterThan(20)
+  })
+})
+
+describe('difficulty', () => {
+  const at = (difficulty: E.Difficulty) => E.newRun(E.newMeta(), 'tech', 'sam', 5, { difficulty })
+  test('it only changes modifiers, and Standard changes nothing', () => {
+    expect(at('standard')).toEqual(E.newRun(E.newMeta(), 'tech', 'sam', 5))
+    const { mods: a, difficulty: b, ...gentle } = at('gentle')
+    const { mods: c, difficulty: d, ...tough } = at('tough')
+    expect([b, d]).toEqual(['gentle', 'tough'])
+    expect(a).not.toEqual(c)
+    expect(gentle).toEqual(tough)
+  })
+  test('deposits and interviews follow the setting', () => {
+    const deposit = (d: E.Difficulty) => { const s = E.reduce({ ...at(d), phase: 'day', slots: 3 }, { type: 'viewApartments' }); return Math.min(...s.apartments.map((x) => x.deposit)) }
+    expect(deposit('gentle')).toBeLessThan(deposit('standard'))
+    expect(deposit('tough')).toBeGreaterThan(deposit('standard'))
+  })
+  test('a save from before this setting loads as Standard', () => {
+    const { difficulty: _, ...old } = at('gentle')
+    expect(E.migrateRun(old)!.difficulty).toBe('standard')
+  })
+})
+
+describe('daily couch and twists', () => {
+  const day = '2027-01-01'
+  const rich = { ...E.newMeta(), runs: 9, wins: 2, lessons: { savings: 3 }, stories: { sam: 3 }, recentEvents: ['x'], bestSkills: { code: 9 } }
+  const play = (meta: E.Meta) => { const d = E.dailySetup(day); return E.newRun(meta, d.path, d.friend, d.seed, { daily: day, twist: d.twist }) }
+  test('a date gives everyone the same run, whatever they have earned', () => {
+    const { id: _a, runNo: _b, ...fresh } = play(E.newMeta())
+    const { id: _c, runNo: _d, ...veteran } = play(rich)
+    expect(veteran).toEqual(fresh)
+    expect(E.dailySetup(day)).toEqual(E.dailySetup(day))
+  })
+  test('days differ, and cover every path, friend, and twist', () => {
+    const all = Array.from({ length: 200 }, (_, i) => E.dailySetup(E.dateKey(new Date(2027, 0, 1 + i))))
+    expect(new Set(all.map((d) => d.seed)).size).toBe(200)
+    expect([new Set(all.map((d) => d.path)).size, new Set(all.map((d) => d.friend)).size, new Set(all.map((d) => d.twist)).size]).toEqual([3, 5, E.TWISTS.length + 1])
+  })
+  test('the best result is kept, and can be shared', () => {
+    const end = (xp: number): RunState => ({ ...play(E.newMeta()), id: `r${xp}`, phase: 'ended', when: { hired: 14 }, end: { reason: 'time', xp } })
+    let meta = E.recordRun(E.newMeta(), end(50))
+    meta = E.recordRun(meta, end(80))
+    meta = E.recordRun(meta, end(60))
+    expect(meta.daily[day].score).toBe(80)
+    expect(E.shareText(day, meta.daily[day])).toContain('Hired on day 14')
+    expect(E.shareText(day, meta.daily[day])).toContain('Score 80')
+  })
+  test('each twist changes the run, pays more, and survives a save', () => {
+    const plain = E.newRun(E.newMeta(), 'tech', 'sam', 5)
+    for (const t of E.TWISTS) {
+      const s = E.newRun(E.newMeta(), 'tech', 'sam', 5, { twist: t.id })
+      expect(s.mods).not.toEqual(plain.mods)
+      expect(t.mods.xp).toBeGreaterThan(0)
+      expect(s.contacts.length).toBe(t.contacts ?? 0)
+      expect(E.migrateRun(JSON.parse(JSON.stringify(s)))).toEqual(s)
+    }
+    expect(E.migrateRun({ ...plain, twist: 'gone' })!.twist).toBeNull()
+  })
+  test('milestones remember their day', () => {
+    const s = E.reduce({ ...atDay(), day: 12, job: { listing: atDay().listings[0], startDay: 1, owed: 0 }, cash: 9999, apartments: [{ id: 5, name: 'x', quirk: '', deposit: 10, rent: 1, calm: 0 }] }, { type: 'signLease', apartment: 5 })
+    expect(s.when.movedIn).toBe(12)
+  })
+})
+
+describe('New Game+', () => {
+  const won = { ...E.newMeta(), runs: 4, wins: 1 }
+  const plus = (seed = 5) => { const s = E.newRun(won, 'tech', 'sam', seed, { ai: true }); s.breakChoices = []; s.phase = 'morning'; return run({ type: 'startDay' })(s) }
+  const many = () => Array.from({ length: 400 }, (_, i) => E.makeListing({ ...plus(i + 1) }))
+  test('it needs a win, and a daily couch never uses it', () => {
+    expect(E.newRun(E.newMeta(), 'tech', 'sam', 1, { ai: true }).ai).toBe(false)
+    expect(E.newRun(won, 'tech', 'sam', 1).ai).toBe(false)
+    expect(E.newRun(won, 'tech', 'sam', 1, { ai: true, daily: '2027-01-01' }).ai).toBe(false)
+    expect(plus().ai).toBe(true)
+  })
+  test('about a quarter of listings are fake, and only reading tells you which', () => {
+    const all = many()
+    const fake = all.filter((l) => l.ghost)
+    expect(fake.length / all.length).toBeGreaterThan(0.17)
+    expect(fake.length / all.length).toBeLessThan(0.33)
+    for (const l of all) expect(GHOST_BLURBS.includes(l.blurb)).toBe(!!l.ghost)
+    expect(Array.from({ length: 200 }, (_, i) => E.makeListing(atDay(i + 1))).some((l) => l.ghost)).toBe(false)
+  })
+  test('a fake job never answers, and a contact there gives it away', () => {
+    const s = plus()
+    const l = { ...s.listings[0], ghost: true }
+    s.listings = [l]
+    expect(E.knownFake(s, l)).toBe(false)
+    for (let i = 0; i < 60; i++) expect(E.sendApplication({ ...structuredClone(s), rng: i }, l).willReply).toBe(false)
+    s.contacts = [{ id: 1, name: 'Ana', company: l.company, interest: 'music', warmth: 1, usedDay: -9, look: 1 }]
+    expect(E.knownFake(s, l)).toBe(true)
+    expect(E.reduce(s, { type: 'applyBest' })).toBe(s)
+  })
+  test('AI writing sends more, gets fewer answers, and cannot be switched mid-batch', () => {
+    const s = plus()
+    s.contacts = []
+    const on = E.reduce(s, { type: 'toggleDrafting' })
+    expect(E.applyBatch(on)).toBe(E.applyBatch(s) + E.DRAFT.batch)
+    const l = s.listings[0]
+    expect(E.replyChance(on, l, 1)).toBeCloseTo(E.replyChance(s, l, 1) + E.DRAFT.reply)
+    const sent = E.reduce(on, { type: 'apply', listing: l.id })
+    expect(sent.apps[0].drafted).toBe(true)
+    expect(E.reduce(sent, { type: 'toggleDrafting' })).toBe(sent)
+    expect(E.reduce(atDay(), { type: 'toggleDrafting' }).drafting).toBe(false)
+  })
+  test('the bot updates once, says what it likes, and always offers that answer', () => {
+    for (let i = 1; i < 60; i++) {
+      const g = E.makeGame({ ...plus(), rng: i }, 'bot', 'tech')
+      if (g.kind !== 'bot') throw new Error('wrong game')
+      expect(g.rounds.filter((r) => r.updated)).toHaveLength(1)
+      expect(new Set(g.rounds.map((r) => r.mood)).size).toBe(2)
+      for (const r of g.rounds) {
+        expect(BOT_TELLS[r.mood]).toContain(r.tell)
+        expect(r.replies.some((x) => E.scoreReply(r.mood, x.style) === 1)).toBe(true)
+      }
+    }
+  })
+  test('someone skilled, sharp, and prepared can pass their very first bot interview', () => {
+    const s = plus()
+    for (const k in s.skills) s.skills[k as keyof typeof s.skills] = 8
+    const app = E.sendApplication(s, { ...s.listings[0], company: 'crumbly', ghost: undefined })
+    Object.assign(app, { status: 'interview', day: s.day + 1, lies: 0, prep: E.makeGame(s, 'bot', 'tech') })
+    expect(run({ type: 'startInterview', listing: app.listing.id }, { type: 'finishInterview', score: 1 })(s).apps[0].round).toBe(2)
+  })
+  test('the first rival is a machine, and skill counts for more than charm', () => {
+    const s = plus()
+    s.job = { listing: s.listings[0], startDay: 1, owed: 0 }
+    E.enterAct2(s, { id: 1, name: '', quirk: '', deposit: 1, rent: 90, calm: 0 })
+    expect(s.career!.rival!.bot).toBe(true)
+    Object.assign(s, { phase: 'day', slots: 3 })
+    s.career!.rival!.perf = 90
+    s.skills.code = 10
+    expect(E.reduce(s, { type: 'rival', move: 'compete' }).career!.rival!.perf).toBe(90 - 22)
+  })
+  test('AI events stay in New Game+, and older saves load as classic', () => {
+    for (let i = 1; i < 300; i++) { const s = { ...atDay(), rng: i, seenEvents: [] }; pickEvent(s, 1); expect(EVENTS.find((e) => e.id === s.event)!.ai).toBeUndefined() }
+    const old = atDay() as Partial<RunState>
+    delete old.ai
+    delete old.drafting
+    expect(E.migrateRun(old)).toMatchObject({ ai: false, drafting: false })
+    expect(E.migrateRun(plus())!.ai).toBe(true)
+  })
 })

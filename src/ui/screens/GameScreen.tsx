@@ -1,16 +1,23 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { BREAK, EVENT, FRIEND } from '../../content'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { BREAK, EVENT, FRIEND, GOALS, SKILLS } from '../../content'
 import * as E from '../../engine'
 import type { RunState } from '../../engine'
+import { play } from '../../platform/audio'
 import { balance } from '../../economy/wallet'
 import type { View } from '../App'
-import { Meter, money, Pips, Sheet } from '../bits'
+import { Count, Meter, money, Pips, Sheet } from '../bits'
 import { Icon } from '../Icon'
+import { coach } from '../coach'
+import { Messages } from '../Effects'
+import { endTurn, useFx } from '../fx'
 import { Scene, type Place, type Time } from '../scenes/Scene'
-import type { Face } from '../scenes/Person'
-import { dispatch, themeColors, useGame } from '../store'
+import { Avatar, FRIEND_LOOK, type Face } from '../scenes/Person'
+import { changeSettings, dispatch, themeColors, useGame } from '../store'
+import { Negotiation } from '../games/Negotiation'
+import { Story } from './Story'
 import { Interview } from '../games/Interview'
 import { Networking } from '../games/Networking'
+import { Glance } from './Glance'
 import { Jobs } from './Jobs'
 import { People } from './People'
 import { Resume } from './Resume'
@@ -18,6 +25,8 @@ import { Today } from './Today'
 import { You } from './You'
 import { Work } from './Work'
 
+/** How a result shows on people's faces for a moment. */
+const FELT: Record<'cheer' | 'slump', { you: Face; friend: Face }> = { cheer: { you: 'happy', friend: 'happy' }, slump: { you: 'sad', friend: 'surprised' } }
 type Tab = 'today' | 'jobs' | 'resume' | 'people' | 'you'
 const TABS: { id: Tab; name: string; icon: string; act1?: boolean }[] = [
   { id: 'today', name: 'Today', icon: 'home' }, { id: 'jobs', name: 'Jobs', icon: 'case', act1: true }, { id: 'resume', name: 'Resume', icon: 'doc', act1: true },
@@ -26,24 +35,35 @@ const TABS: { id: Tab; name: string; icon: string; act1?: boolean }[] = [
 function placeOf(s: RunState): Place {
   const c = s.career
   if (!c) return s.phase === 'movein' ? 'studio' : 'couch'
-  if (s.phase === 'day' || s.phase === 'event') return c.level >= 4 ? 'corner' : c.level >= 2 ? 'office' : 'cubicle'
+  if (s.phase === 'day' || s.phase === 'event' || s.phase === 'review') return c.level >= 4 ? 'corner' : c.level >= 2 ? 'office' : 'cubicle'
   return (['studio', 'flat', 'loft'] as const)[c.home - 1]
 }
 
 export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) => void }) {
   const g = useGame()
   const [tab, setTab] = useState<Tab>('today')
+  const fx = useFx()
+  const hud = useRef<HTMLDivElement>(null)
+  const [cover, setCover] = useState(60)
+  useLayoutEffect(() => { const h = hud.current?.offsetHeight; if (h && h !== cover) setCover(h) })
   const c = s.career
-  const night = s.phase === 'night'
+  const night = s.phase === 'night' || s.phase === 'drill'
   const time: Time = night ? 'night' : s.phase === 'morning' || s.phase === 'break' ? 'morning' : 'day'
   const active = s.act === 2 && TABS.find((t) => t.id === tab)?.act1 ? 'today' : tab
   useEffect(() => { document.querySelector('.panel')?.scrollTo(0, 0); window.scrollTo(0, 0) }, [active, s.phase])
 
   if (s.phase === 'interview' && s.interview) return <Interview run={s} key={s.interview.title + s.rng} />
   if (s.phase === 'networking' && s.networking) return <Networking run={s} />
+  if (s.phase === 'negotiate' && s.negotiation) return <Negotiation run={s} />
+  if (s.phase === 'story') return <Story run={s} key={s.story.seen} />
 
   const low = c ? c.stress > 70 : s.energy < 25 || s.morale < 25
+  const pose = fx.pose
+  const friendFace: Face = s.patience > 65 ? 'happy' : s.patience > 40 ? 'calm' : s.patience > 18 ? 'skeptical' : 'angry'
+  const tip = g.settings.guide ? coach(s) : null
+  const lead = c?.rival && !c.rival.ally ? { look: c.rival.look, bot: c.rival.bot, face: (c.rival.perf >= 75 ? 'happy' : 'skeptical') as Face } : null
   const mood: Face = low ? 'tired' : (c ? c.stress < 30 : s.morale > 75) ? 'happy' : 'calm'
+  const felt = fx.feeling && FELT[fx.feeling.kind]
   const alerts = s.apps.filter((a) => a.status === 'offer' || E.interviewOpen(s, a)).length
   let body: ReactNode
   if (active === 'jobs') body = <Jobs run={s} />
@@ -54,32 +74,41 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
 
   return (
     <div className={`game ${night ? 'night' : 'daytime'}`}>
-      <div className="stage">
-        <Scene place={placeOf(s)} time={time} theme={themeColors(g)} friend={s.friend} mood={mood} asleep={night && s.slots <= 0} laptop={!!s.routines.active.length || active !== 'today'} notes={c ? c.level + 1 : s.skills.code + s.skills.sales + s.skills.design} boxes={s.act === 1 ? 2 : 0} />
-        <div className="hud">
+      <div className={`stage${fx.feeling ? ` ${fx.feeling.kind}` : ''}`}>
+        <Scene place={pose?.place ?? placeOf(s)} time={time} theme={themeColors(g)} look={g.settings.look} friend={s.friend} friendFace={felt?.friend ?? friendFace} mood={felt?.you ?? mood} weather={E.weatherOn(s)} cover={cover}
+          asleep={night && s.slots <= 0 && !pose} item={pose ? pose.item : active === 'jobs' || active === 'resume' ? 'laptop' : night ? 'mug' : null} standing={pose?.standing} alone={s.phase === 'day' && s.slots < 2}
+          notes={c ? c.level * 2 + 2 : Math.min(8, s.counts.study)} trophies={c?.level} savings={s.cash / E.DEPOSIT} rival={lead} team={c?.members.map((m) => m.look)} />
+        {fx.turn && <div className={`turn ${fx.turn.to}`} key={fx.turn.id} aria-hidden="true" onPointerDown={endTurn}><b>{fx.turn.label}</b></div>}
+        <Messages calm={night && s.slots <= 0} />
+        <div className="hud" ref={hud}>
           <span className="when"><b>{c ? `Week ${c.week}` : `Day ${s.day}`}</b><span>{c ? E.jobTitle(s) : `of ${E.ACT1_DAYS}`}</span></span>
-          <span className="cash">{money(s.cash)}</span>
-          <button className="icon-btn tickets" aria-label={`Decor, ${balance(g.wallet).total} Golden Tickets`} onClick={() => open('decor')}><Icon name="ticket" /><b>{balance(g.wallet).total}</b></button>
+          {s.streak > 0 && <span className="streak" title="Full days in a row"><Icon name="bolt" size={17} /><b>{s.streak}</b><span className="sr">full days in a row</span></span>}
+          <span className="cash"><Count value={s.cash} format={money} gain={(d) => `${d > 0 ? '+' : '-'}${money(Math.abs(d))}`} /></span>
+          <button className="icon-btn tickets" aria-label={`Style, ${balance(g.wallet).total} Golden Tickets`} onClick={() => open('decor')}><Icon name="ticket" /><b>{balance(g.wallet).total}</b></button>
           <button className="icon-btn" aria-label="Settings" onClick={() => open('settings')}><Icon name="gear" /></button>
         </div>
       </div>
       <div className="stats">
         {c ? (
-          <><Meter label="Performance" value={c.perf} tone="gold" /><Meter label="Standing" value={c.standing} mark={E.PROMOTION[c.level]?.standing} /><Meter label="Stress" value={c.stress} tone="rose" /></>
+          <><Meter label="Performance" value={c.perf} tone="gold" /><Meter label="Standing" value={c.standing} mark={E.PROMOTION[c.level]?.standing} /><Meter label="Stress" value={c.stress} tone="rose" lowIsGood /></>
         ) : (
-          <><Meter label="Energy" value={s.energy} max={E.maxEnergy(s)} tone="gold" /><Meter label="Morale" value={s.morale} /><Meter label={`${FRIEND[s.friend].name}'s patience`} value={s.patience} tone="violet" /></>
+          <><Meter label="Energy" value={s.energy} max={E.maxEnergy(s)} tone="gold" /><Meter label="Morale" value={s.morale} /><Meter label={g.settings.text === 3 ? 'Patience' : `${FRIEND[s.friend].name}'s patience`} value={s.patience} tone="violet" /></>
         )}
       </div>
+      <Glance run={s} />
       <div className="panel">
-        {active === 'today' && <p className="advice">{E.advice(s)}</p>}
+        {tip ? (
+          <div className="tip" role="status"><Avatar look={FRIEND_LOOK[s.friend]} face="happy" size={52} /><div><p>{tip.text}</p><button onClick={() => changeSettings({ guide: false })}>Skip the tips</button></div></div>
+        ) : active === 'today' && <p className="advice">{E.advice(s)}</p>}
+        {tip?.target && <style>{`[data-coach="${tip.target}"]{animation:coach 1.5s ease-in-out infinite;z-index:1}`}</style>}
         {body}
       </div>
       <div className="dock">
-        {s.phase === 'day' && <button className="next" onClick={() => { dispatch({ type: 'goHome' }); setTab('today') }}><Pips left={s.slots} total={c ? E.WEEK_SLOTS : E.daySlots(s)} /><span>{s.slots ? 'Head home early' : 'Head home'}</span><Icon name="moon" /></button>}
-        {night && <button className="next" onClick={() => { dispatch({ type: 'sleep' }); setTab('today') }}><Pips left={s.slots} total={2} /><span>{c ? 'End the week' : 'Go to sleep'}</span><Icon name="sun" /></button>}
+        {s.phase === 'day' && <button className="next" data-coach="next" onClick={() => { dispatch({ type: 'goHome' }); setTab('today') }}><Pips left={s.slots} total={c ? E.WEEK_SLOTS : E.daySlots(s)} /><span>{s.slots ? 'Head home early' : 'Head home'}</span><Icon name="moon" /></button>}
+        {night && <button className="next" data-coach="next" onClick={() => { dispatch({ type: 'sleep' }); setTab('today') }}><Pips left={s.slots} total={2} /><span>{c ? 'End the week' : 'Go to sleep'}</span><Icon name="sun" /></button>}
         <nav aria-label="Game sections">
           {TABS.filter((t) => s.act === 1 || !t.act1).map((t) => (
-            <button key={t.id} aria-current={active === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
+            <button key={t.id} data-coach={t.id} aria-current={active === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
               <Icon name={t.icon} /><span>{t.id === 'today' && c ? (night ? 'Evening' : 'Work') : t.id === 'today' && night ? 'Tonight' : t.name}</span>{t.id === 'jobs' && alerts > 0 && <em aria-label={`${alerts} waiting`}>{alerts}</em>}
             </button>
           ))}
@@ -94,22 +123,29 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
       {s.phase === 'morning' && (
         <Sheet title={c ? `Monday, week ${c.week}` : `Day ${s.day}`} key={`m${s.day}-${c?.week}`}>
           <ul className="report">{s.report.map((r, i) => <li key={i}>{r}</li>)}</ul>
-          {s.day === 1 && !c && <blockquote>{FRIEND[s.friend].hello}<cite>{FRIEND[s.friend].name}</cite></blockquote>}
+          {s.day === 1 && !c && <blockquote className="says"><Avatar look={FRIEND_LOOK[s.friend]} face="happy" size={64} />{FRIEND[s.friend].hello}<cite>{FRIEND[s.friend].name}</cite></blockquote>}
           {!c && s.day >= 24 && <p className="note">{E.ACT1_DAYS - s.day === 0 ? 'This is the last day.' : `${E.ACT1_DAYS - s.day} day${E.ACT1_DAYS - s.day > 1 ? 's' : ''} left after today.`}</p>}
           <button className="primary wide" onClick={() => dispatch({ type: 'startDay' })}>{c ? 'Go to work' : 'Get up'}</button>
         </Sheet>
       )}
+      {s.phase === 'review' && c && (
+        <Sheet title="Quarterly review" key={`r${c.week}`}>
+          <p>Pick your goal for the next {E.QUARTER} weeks. Meet it for a bonus. Miss it and your standing drops.</p>
+          <div className="choices">{c.goalChoices.map((id, i) => <button key={id} onClick={() => dispatch({ type: 'chooseGoal', index: i })}><b>{GOALS[id].name}</b><span>{GOALS[id].text}</span></button>)}</div>
+        </Sheet>
+      )}
+      {s.phase === 'drill' && s.drill && <Drill run={s} key="drill" />}
       {s.phase === 'event' && s.event && (
         <Sheet title={EVENT[s.event].title} key={s.event}>
           <p>{EVENT[s.event].text}</p>
-          <div className="choices">{EVENT[s.event].choices.map((ch, i) => <button key={i} onClick={() => dispatch({ type: 'choose', index: i })}><b>{ch.label}</b>{ch.chance !== undefined && <span>Could go either way</span>}</button>)}</div>
+          <div className="choices">{EVENT[s.event].choices.map((ch, i) => <button key={i} onClick={() => dispatch({ type: 'choose', index: i })}><b>{ch.label}</b>{ch.chance !== undefined && <span>{Math.round(ch.chance * 100)}% chance it works out</span>}</button>)}</div>
         </Sheet>
       )}
       {s.phase === 'movein' && (
         <Sheet title="Your own front door" key="movein">
           <p>{s.apartments[0].name}. {s.apartments[0].quirk}</p>
           <p>You turn the key yourself. Then you do it again, just to hear it.</p>
-          <blockquote>{FRIEND[s.friend].bye}<cite>{FRIEND[s.friend].name}</cite></blockquote>
+          <blockquote className="says"><Avatar look={FRIEND_LOOK[s.friend]} face="happy" size={64} />{FRIEND[s.friend].bye}<cite>{FRIEND[s.friend].name}</cite></blockquote>
           <p>The couch is behind you. Next: the climb. Turns are weeks now, and stress replaces energy.</p>
           <button className="primary wide" onClick={() => { dispatch({ type: 'enterAct2' }); setTab('today') }}>Start the job</button>
         </Sheet>
@@ -118,13 +154,18 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
   )
 }
 
-export function Toast({ run }: { run: RunState }) {
-  const [seen, setSeen] = useState(run.toast?.n ?? 0)
-  const n = run.toast?.n ?? 0
-  useEffect(() => {
-    if (n === seen) return
-    const t = setTimeout(() => setSeen(n), Math.max(3800, (run.toast?.text.length ?? 0) * 65))
-    return () => clearTimeout(t)
-  }, [n, seen, run.toast])
-  return <div className="toast-area" role="status" aria-live="polite">{run.toast && n !== seen && <p key={n} className={`toast ${run.toast.tone}`}>{run.toast.text}</p>}</div>
+/** One practice question, in the middle of an evening. No timer: this is where you learn. */
+function Drill({ run: s }: { run: RunState }) {
+  const { skill, round: r } = s.drill!
+  const [pick, setPick] = useState<number | null>(null)
+  const over = pick !== null
+  const right = pick === r.answer
+  return (
+    <Sheet title={`Practice: ${SKILLS[skill].name}`}>
+      <p className="drill-q">{r.prompt}</p>
+      {r.code && <pre>{r.code}</pre>}
+      <div className="choices">{r.options.map((o, i) => <button key={o} disabled={over} className={over ? (i === r.answer ? 'right' : i === pick ? 'wrong' : 'rest') : ''} onClick={() => { setPick(i); play(i === r.answer ? 'good' : 'bad') }}>{o}</button>)}</div>
+      {over && <div className="after" role="status"><p>{right ? 'Right.' : 'Not quite.'} {r.why}</p><button className="primary" autoFocus onClick={() => dispatch({ type: 'finishDrill', right })}>Done</button></div>}
+    </Sheet>
+  )
 }

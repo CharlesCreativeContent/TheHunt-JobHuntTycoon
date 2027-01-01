@@ -1,11 +1,18 @@
-import { BREAK, FRIENDS, LESSON, MILESTONES } from '../content'
+import { ACHIEVEMENTS, BREAK, EVENT, FRIEND, FRIENDS, LESSON, MILESTONES, PATHS, SHIFT, STORY_PARTS } from '../content'
+import { withDaily } from './daily'
+import { TWIST } from './twists'
+import { DIFFICULTY } from './difficulty'
+import { SAVE_VERSION } from './helpers'
+import { makeMembers, makeRival } from './rivals'
 import { pick } from './rng'
-import type { Meta, RunState, SkillId } from './types'
+import { makeShifts } from './run'
+import type { Career, Meta, RunState, SkillId } from './types'
 
-export const META_VERSION = 1
+export const META_VERSION = 2
 export const newMeta = (): Meta => ({
   v: META_VERSION, runs: 0, wins: 0, xp: 0, totalXp: 0, lessons: {}, bestSkills: {}, friendsSeen: [], recordedRuns: [],
   bestDay: 0, bestLevel: -1, firstMoveInRun: null,
+  stories: {}, achievements: [], history: [], recentEvents: [], daily: {},
 })
 
 /** Banks a finished run. Safe to call twice for the same run. */
@@ -24,6 +31,10 @@ export function recordRun(meta: Meta, run: RunState): Meta {
     recordedRuns: [...meta.recordedRuns, run.id].slice(-20),
     bestDay: Math.max(meta.bestDay, run.act === 1 ? run.day : 30),
     bestLevel: Math.max(meta.bestLevel, run.career?.level ?? -1),
+    stories: { ...meta.stories, [run.friend]: Math.max(meta.stories[run.friend] ?? 0, run.story.base + run.story.seen) },
+    history: [...meta.history, { run: run.runNo, path: run.path, friend: run.friend, reason: run.end.reason, day: run.day, level: run.career?.level ?? -1, week: run.career?.week ?? 0, xp: run.end.xp, ...(run.daily && { daily: run.daily }), ...(run.twist && { twist: run.twist }), ...(run.ai && { ai: true }) }].slice(-50),
+    daily: withDaily(meta, run),
+    recentEvents: [...meta.recentEvents, ...run.seenEvents].slice(-24),
     firstMoveInRun: meta.firstMoveInRun ?? (run.milestones.includes('movedIn') ? run.runNo : null),
   }
 }
@@ -41,11 +52,14 @@ export function buyLesson(meta: Meta, id: string): Meta {
   return { ...meta, xp: meta.xp - st.cost, lessons: { ...meta.lessons, [id]: st.rank + 1 } }
 }
 
-/** Sam always comes first. After that, a friend you have not stayed with recently. */
+/** Sam always comes first. After that, someone new, then someone whose story isn't finished. */
 export function nextFriend(meta: Meta, seed: number): string {
   if (!meta.runs) return 'sam'
-  const fresh = FRIENDS.filter((f) => !meta.friendsSeen.includes(f.id))
-  return pick({ rng: seed }, fresh.length ? fresh : FRIENDS).id
+  const last = meta.history.at(-1)?.friend
+  const others = FRIENDS.filter((f) => f.id !== last)
+  const fresh = others.filter((f) => !meta.friendsSeen.includes(f.id))
+  const unfinished = others.filter((f) => (meta.stories[f.id] ?? 0) < STORY_PARTS)
+  return pick({ rng: seed }, fresh.length ? fresh : unfinished.length ? unfinished : others).id
 }
 
 /** Golden Tickets a run has earned so far, each with a stable id so it can only be paid once. */
@@ -56,12 +70,42 @@ export function ticketGrants(run: RunState): { id: string; amount: number; reaso
   ]
 }
 
+/** Achievements this state has just earned. */
+export const newAchievements = (meta: Meta, run: RunState | null) => ACHIEVEMENTS.filter((a) => !meta.achievements.includes(a.id) && a.test(run, meta)).map((a) => a.id)
+
 /** Brings an older save up to date, or returns null when it cannot be read. */
 export function migrateRun(raw: unknown): RunState | null {
   const r = raw as RunState | null
-  if (!r || typeof r !== 'object' || r.v !== 1 || !r.skills || !r.phase) return null
-  r.breaks = r.breaks.filter((b) => BREAK[b])
-  return r
+  if (!r || typeof r !== 'object' || !(r.v >= 1 && r.v <= SAVE_VERSION) || !r.skills || !r.phase || !Array.isArray(r.breaks) || !FRIEND[r.friend]) return null
+  const lists = [r.listings, r.apps, r.contacts, r.bullets, r.apartments, r.report, r.milestones, r.seenEvents, r.breakChoices, r.routines?.owned, r.routines?.active]
+  const numbers = [r.rng, r.day, r.slots, r.cash, r.energy, r.morale, r.patience, ...Object.values(r.skills)]
+  if (!lists.every(Array.isArray) || !numbers.every(Number.isFinite) || !r.counts || !r.rep || !r.study || !PATHS[r.path] || (r.act === 2 && !r.career)) return null
+  const s = structuredClone(r)
+  s.breaks = s.breaks.filter((b) => BREAK[b])
+  if (s.v === 1) {
+    // Version 2 added streaks, friend stories, negotiation, rivals, reviews, and named teams.
+    Object.assign(s, { v: 2, streak: 0, fullDay: false, story: { base: 0, seen: 0 }, negotiation: null, avoid: [] })
+    const c = s.career as (Career & { team?: number }) | null
+    if (c) {
+      Object.assign(c, { members: [], rival: null, lostTo: 0, goal: null, goalChoices: [], goalsMet: 0, reviewDue: false, cuts: c.week + 10 })
+      c.members = makeMembers(s, [0, 0, 3, 5, 6][c.level])
+      c.rival = c.level < 4 ? makeRival(s, c.level) : null
+      delete c.team
+    }
+  }
+  if (s.v === 2) Object.assign(s, { v: SAVE_VERSION, log: [], shifts: makeShifts(s), drill: null, asked: [], quiet: 0, practice: 0 })
+  s.twist = s.twist && TWIST[s.twist] ? s.twist : null
+  s.daily ??= null
+  s.ai ??= false
+  s.drafting ??= false
+  s.when ??= {}
+  if (!DIFFICULTY[s.difficulty]) s.difficulty = 'standard'
+  s.shifts = s.shifts.filter((x) => SHIFT[x])
+  if (s.event && !EVENT[s.event]) {
+    s.event = null
+    if (s.phase === 'event') s.phase = 'day'
+  }
+  return s
 }
 export function migrateMeta(raw: unknown): Meta {
   const m = raw as Partial<Meta> | null

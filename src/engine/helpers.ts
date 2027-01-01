@@ -1,8 +1,9 @@
-import { BREAK, FRIEND, LESSONS, MILESTONES } from '../content'
+import { BREAK, FRIEND, LESSONS, MILESTONES, SHIFT } from '../content'
 import { PATHS } from '../content/skills'
+import { DRAFT } from './ai'
 import type { Effect, Meta, ModKey, Mods, RunState, SkillId } from './types'
 
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 3
 export const ACT1_DAYS = 30
 export const DAY_SLOTS = 3
 export const NIGHT_SLOTS = 2
@@ -25,17 +26,30 @@ export const mod = (s: RunState, k: ModKey) =>
 export const maxEnergy = (s: RunState) => 100 + mod(s, 'energyMax')
 export const routineSlots = (s: RunState) => 1 + mod(s, 'routineSlots')
 export const hasRoutine = (s: RunState, id: RunState['routines']['active'][number]) => s.routines.active.includes(id)
-export const applyBatch = (s: RunState) => 2 + mod(s, 'applyBatch') + (hasRoutine(s, 'templates') ? 2 : 0)
+export const applyBatch = (s: RunState) => 2 + mod(s, 'applyBatch') + (hasRoutine(s, 'templates') ? 2 : 0) + (s.drafting ? DRAFT.batch : 0)
 export const gigPay = (s: RunState) => 38 + mod(s, 'gigPay')
 export const gigEnergy = (s: RunState) => 23 + mod(s, 'gigEnergy')
+/** What one odd job pays and costs today. */
+export function shiftTerms(s: RunState, id: string) {
+  const t = SHIFT[id]
+  const tip = t.tips && t.tips.weather === weatherOn(s) ? t.tips.cash : 0
+  return { pay: Math.round(gigPay(s) * t.pay) + tip, tip, energy: Math.max(4, gigEnergy(s) + t.energy) }
+}
 export const foodCost = (s: RunState) => Math.max(0, 12 + mod(s, 'food'))
 export const mainSkill = (s: RunState): SkillId => PATHS[s.path].skills[0]
 
+/** Adds a line to the message history. */
+export function remember(s: RunState, text: string) {
+  s.log = [...s.log, { at: s.career ? s.career.week : s.day, text }].slice(-24)
+}
 export function toast(s: RunState, text: string, tone: 'good' | 'bad' | 'plain' = 'plain') {
   s.toast = { n: (s.toast?.n ?? 0) + 1, text, tone }
+  remember(s, text)
 }
 export function milestone(s: RunState, id: keyof typeof MILESTONES & string) {
-  if (!s.milestones.includes(id)) s.milestones.push(id)
+  if (s.milestones.includes(id)) return
+  s.milestones.push(id)
+  s.when[id] = s.day
 }
 
 /** Study points needed to go from `level` to the next one. */
@@ -51,6 +65,16 @@ export function addStudy(s: RunState, skill: SkillId, points: number): number {
   }
   s.study[skill] = s.skills[skill] >= MAX_SKILL ? 0 : Math.max(0, have)
   return gained
+}
+
+/** Today's weather. Some odd jobs tip better in it. */
+export const weatherOn = (s: RunState) => (['clear', 'cloud', 'clear', 'rain', 'clear', 'clear', 'cloud', 'rain', 'clear', 'cloud', 'clear'] as const)[(s.career ? s.career.week * 3 : s.day) % 11]
+
+/** News for the morning report. Routine news alone doesn't stop the day from starting. */
+export function news(s: RunState, text: string, routine = false) {
+  s.report.push(text)
+  if (routine) s.quiet++
+  else remember(s, text)
 }
 
 export function applyEffect(s: RunState, e: Effect) {

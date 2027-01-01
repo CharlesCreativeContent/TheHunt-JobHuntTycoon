@@ -1,47 +1,61 @@
 // Plays the built game in a real browser. Run `npm run build` first, then `npm run e2e`.
-// Needs Playwright with Chromium (global or local). Screenshots go to tests/e2e/output.
+// Set BROWSER to firefox or webkit to use those engines. Screenshots go to tests/e2e/output.
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import * as playwright from 'playwright'
 import { preview } from 'vite'
+import { readFileSync } from 'node:fs'
 import * as E from '../../src/engine'
+import { makeMembers } from '../../src/engine/rivals'
 import type { RunState } from '../../src/engine'
 
-const { chromium } = createRequire(import.meta.url)('playwright')
+const BROWSER = (process.env.BROWSER ?? 'chromium') as 'chromium' | 'firefox' | 'webkit'
 const OUT = 'tests/e2e/output'
 mkdirSync(OUT, { recursive: true })
-const server = await preview({ preview: { port: 4179, strictPort: true } })
-const url = 'http://localhost:4179/'
-const browser = await chromium.launch()
+const server = await preview({ preview: { port: 4179 } })
+const url = server.resolvedUrls!.local[0]
+const browser = await playwright[BROWSER].launch()
 const problems: string[] = []
+const frames: string[] = []
 
-async function open(size: { width: number; height: number }, saves: Record<string, unknown> = {}) {
+async function open(size: { width: number; height: number }, saves: Record<string, unknown> = {}, at = url) {
   const ctx = await browser.newContext({ viewport: size, hasTouch: size.width < 800 })
-  ctx.setDefaultTimeout(8000)
+  ctx.setDefaultTimeout(BROWSER === 'chromium' ? 8000 : 20000)
+  await ctx.addInitScript('globalThis.__name = (f) => f') // tsx adds calls to this inside functions sent to the page
   const page = await ctx.newPage()
   page.on('console', (m: any) => m.type() === 'error' && problems.push(m.text()))
   page.on('pageerror', (e: Error) => problems.push(String(e)))
-  await page.goto(url)
+  await page.goto(at)
   await page.evaluate((s: Record<string, unknown>) => { for (const k in s) localStorage.setItem(`thehunt.${k}`, JSON.stringify(s[k])) }, saves)
   if (Object.keys(saves).length) await page.reload()
   const click = async (name: string | RegExp) => page.getByRole('button', { name }).first().click()
   const shot = async (name: string) => {
     await page.waitForTimeout(450)
     const wide = await page.evaluate(() => {
-      const bad = [...document.querySelectorAll('body *')].filter((e) => !e.closest('svg') && !e.closest('pre') && e.getBoundingClientRect().right > innerWidth + 1)
+      const bad = [...document.querySelectorAll('body *')].filter((e) => !e.closest('svg') && !e.closest('.rays, .confetti') && !e.closest('pre') && e.getBoundingClientRect().right > innerWidth + 1)
       return bad.slice(0, 3).map((e) => `${e.tagName}.${e.className}`)
     })
     if (wide.length) problems.push(`${name} at ${size.width}px overflows: ${wide.join(', ')}`)
     const small = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || r.width < 43.5) && !b.closest('.slots') }).map((b) => b.textContent))
     if (small.length) problems.push(`${name}: touch targets under 44px: ${small.join(' | ')}`)
+    const clipped = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0 && b.scrollHeight > b.clientHeight + 3).map((b) => b.textContent))
+    if (clipped.length) problems.push(`${name} at ${size.width}px: text taller than its button: ${clipped.join(' | ')}`)
+    const hidden = await page.evaluate(() => {
+      const m = document.querySelector('.message')?.getBoundingClientRect()
+      if (!m) return []
+      return [...document.querySelectorAll('button:not(.message button), .scene [data-face]')].filter((e) => { const r = e.getBoundingClientRect(); const clip = e.closest('.panel')?.getBoundingClientRect().top ?? 0; return r.width > 0 && r.bottom > clip + 4 && m.bottom > clip + 1 && r.left < m.right - 1 && r.right > m.left + 1 && r.top < m.bottom - 1 && r.bottom > m.top + 1 }).map((e) => e.textContent || 'a face')
+    })
+    if (hidden.length) problems.push(`${name} at ${size.width}px: a message covers ${hidden.join(', ')}`)
     await page.screenshot({ path: `${OUT}/${name}-${size.width}.png` })
   }
+  /** Dismisses a full-screen moment. */
+  const clear = async () => { await page.locator('.moment').waitFor(); await page.keyboard.press('Escape'); await page.locator('.moment').waitFor({ state: 'detached' }) }
   const save = (slot: string) => page.evaluate((k: string) => JSON.parse(localStorage.getItem(k)!), `thehunt.${slot}`)
-  return { page, click, shot, save, ctx }
+  return { page, click, shot, save, ctx, clear }
 }
 const base = () => {
   const s = E.newRun(E.newMeta(), 'tech', 'sam', 11)
-  Object.assign(s, { phase: 'day', slots: 3, breakChoices: [], breaks: ['blazer'], day: 9 })
+  Object.assign(s, { phase: 'day', slots: 3, breakChoices: [], breaks: ['blazer'], day: 9, runNo: 2, story: { base: 3, seen: 0 } })
   return s
 }
 const PHONE = { width: 390, height: 844 }
@@ -52,22 +66,37 @@ async function firstRun() {
   await click('Start the hunt')
   await shot('story')
   for (const b of ['Next', 'Next', 'Move in']) await click(b)
-  await page.getByRole('radio', { name: /Creative/ }).click()
+  await click('Change look')
+  await page.getByRole('radio', { name: 'Afro' }).check({ force: true })
+  await page.getByRole('radio', { name: 'Teal hoodie' }).check({ force: true })
+  await shot('creator')
+  assert.equal((await save('settings')).look.style, 5)
+  await click('Looks good')
+  await page.getByRole('button', { name: /^Creative/ }).click()
   await shot('newrun')
   await click('Start day one')
   await shot('break')
   await page.locator('dialog .choices button').first().click()
   await shot('morning')
   await click('Get up')
-  await click(/Search the board/)
+  await page.getByText(/three time slots/).waitFor()
   await shot('today')
+  await click(/Search the board/)
   await click(/^Jobs/)
   await shot('jobs')
   await click('Quick Apply')
   assert.equal((await save('run')).apps.length, 1)
+  await page.getByText(/send another/).waitFor()
   await click(/Head home/)
+  await page.getByText(/Study a career skill first/).waitFor()
   await shot('night')
+  await page.getByText('Deep', { exact: true }).click()
   await page.getByRole('button', { name: /^Study Design/ }).click()
+  await shot('drill')
+  const drill = (await save('run')).drill.round as E.QuizRound
+  await page.locator('dialog .choices button').nth(drill.answer).click()
+  await shot('drill-right')
+  await click('Done')
   await click(/^Resume/)
   await page.locator('.lines button:not([aria-pressed=true])').first().click()
   await shot('resume')
@@ -79,11 +108,20 @@ async function firstRun() {
   assert.deepEqual(await save('run'), before, 'a reload keeps the run')
   await click('Go to sleep')
   assert.equal((await save('run')).day, 2)
-  // Offline: the service worker should serve the whole game.
-  await page.evaluate(() => navigator.serviceWorker.ready)
-  await ctx.setOffline(true)
+  await ctx.close()
+}
+
+/** Turns the real server off: the service worker should still serve the whole game. */
+async function offline() {
+  const own = await preview({ preview: { port: 4379 } })
+  const { page, ctx, click } = await open(PHONE, { run: base() }, own.resolvedUrls!.local[0])
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; while (!navigator.serviceWorker.controller) await new Promise((r) => setTimeout(r, 50)) })
+  const count = problems.length
+  await new Promise<void>((done) => { own.httpServer.close(() => done()); (own.httpServer as unknown as { closeAllConnections(): void }).closeAllConnections() })
   await page.reload()
-  await page.getByRole('button', { name: /Continue: day 2/ }).waitFor()
+  await click(/Continue: day 9/)
+  await page.locator('.shift').first().click()
+  problems.splice(count) // The browser logs the failed request that the service worker then covers.
   await ctx.close()
 }
 
@@ -93,7 +131,7 @@ async function interviewing() {
     for (const k in s.skills) s.skills[k as E.SkillId] = 8
     const app = E.sendApplication(s, { ...s.listings[0], company: 'crumbly' })
     Object.assign(app, { status: 'interview', round, day: 10, note: 'Interview' })
-    const { page, click, shot, save, ctx } = await open(PHONE, { run: s })
+    const { page, click, shot, save, ctx, clear } = await open(PHONE, { run: s })
     await click(/Continue/)
     await click(/Go to your interview/)
     await shot(`jobs-interview${round}`)
@@ -118,12 +156,23 @@ async function interviewing() {
     }
     await shot(`interview${round}-result`)
     await click('Hear the decision')
-    await page.getByRole('status').getByText(round === 1 ? /You passed/ : /made you an offer/).waitFor()
+    await (round === 1 ? page.getByRole('status').getByText(/You passed/) : page.locator('.moment.offer')).waitFor()
     const done = await save('run')
     assert.equal(done.apps[0].status, round === 1 ? 'interview' : 'offer')
     if (round === 2) {
+      await shot('offer-moment')
+      await clear()
       await shot('offer')
+      await click('Negotiate')
+      await click(/Say nothing/)
+      await click(/Show evidence/)
+      await shot('negotiate')
+      const n = (await save('run')).negotiation
+      assert.ok(n.offer > n.base)
+      await click(/Shake on/)
+      assert.equal((await save('run')).apps[0].listing.pay, n.offer)
       await click('Accept')
+      await clear()
       assert.ok((await save('run')).job)
     }
     await ctx.close()
@@ -177,9 +226,10 @@ async function climb() {
   const s = base()
   s.job = { listing: { ...s.listings[0] }, startDay: 3, owed: 0 }
   s.cash = 4000
-  const { page, click, shot, save, ctx } = await open(PHONE, { run: s })
+  const { page, click, shot, save, ctx, clear } = await open(PHONE, { run: s })
   await click(/Continue/)
   await click(/View apartments/)
+  await page.waitForTimeout(700)
   await shot('apartments')
   await click(/^Sign/)
   await shot('movein')
@@ -204,6 +254,8 @@ async function climb() {
     await click('Next')
   }
   await click('Hear the decision')
+  await shot('promotion')
+  await clear()
   const up = (await save('run')) as RunState
   assert.equal(up.career!.level, 1)
   assert.ok((await save('wallet')).entries.some((e: { id: string }) => e.id === 'first:level1'))
@@ -213,15 +265,392 @@ async function climb() {
   await ctx.close()
 }
 
+/** Gigs, sending a batch, and preparing for an interview. */
+async function newChoices() {
+  const s = base()
+  s.shifts = ['dogs', 'catering', 'temp']
+  const app = E.sendApplication(s, { ...s.listings[0], id: 900, company: 'crumbly' })
+  Object.assign(app, { status: 'interview', day: 11, willReply: true })
+  for (let i = 0; i < 4; i++) s.listings.push(E.makeListing(s))
+  const { page, click, shot, save, ctx } = await open(PHONE, { run: s })
+  await click(/Continue/)
+  await page.locator('.shifts').scrollIntoViewIfNeeded()
+  await shot('gigs')
+  await click(/Serve at an office party/)
+  assert.equal((await save('run')).shifts.length, 2)
+  await click(/^Jobs/)
+  await page.locator('.listing:not(.live) summary').first().click()
+  await shot('why')
+  await click(/Send the best/)
+  assert.equal((await save('run')).apps.length, 3)
+  await click(/Head home/)
+  await shot('prepare')
+  await click(/Prepare for Crumbly/)
+  await click(/^Jobs/)
+  await shot('prepared')
+  await click('Go to sleep')
+  // An ordinary night leads straight into the next day, or to a report if there is news.
+  assert.ok(['day', 'event', 'morning'].includes((await save('run')).phase))
+  await ctx.close()
+}
+
+async function friendsAndReviews() {
+  // An evening with a friend.
+  const s = base()
+  Object.assign(s, { story: { base: 2, seen: 0 }, friend: 'otis', slots: 0 })
+  const a = await open(PHONE, { run: s })
+  await a.click(/Continue/)
+  await a.click('Head home')
+  await a.page.getByText('It runs').waitFor()
+  await a.shot('story-friend')
+  for (let i = 0; i < 5; i++) await a.click('Next')
+  await a.shot('story-choice')
+  await a.page.locator('.story .choices button').first().click()
+  assert.equal((await a.save('run')).story.seen, 1)
+  assert.ok((await a.save('meta')).achievements.includes('story'))
+  assert.ok((await a.save('wallet')).entries.some((e: { id: string }) => e.id === 'ach:story'))
+  await a.ctx.close()
+  // A quarterly review, then a rival, then a group interview.
+  const m = base()
+  m.job = { listing: m.listings[0], startDay: 1, owed: 0 }
+  E.enterAct2(m, { id: 1, name: 'Studio', quirk: '', deposit: 1, rent: 100, calm: 0 })
+  for (const k in m.skills) m.skills[k as E.SkillId] = 9
+  Object.assign(m, { phase: 'review', slots: 3, breakChoices: [] })
+  Object.assign(m.career!, { level: 1, perf: 100, standing: 95, goalChoices: ['ship', 'grow', 'calm'], reviewDue: true, week: 2 })
+  m.career!.project = m.career!.options[0]
+  const b = await open(PHONE, { run: m })
+  await b.click(/Continue/)
+  await b.shot('review')
+  await b.click(/Growth plan/)
+  await b.shot('rival')
+  await b.click(/Outshine them/)
+  await b.click(/Ask for the promotion/)
+  await b.shot('group-intro')
+  await b.click('Sit down')
+  for (const r of (await b.save('run')).interview.game.rounds as E.GroupRound[]) {
+    await b.page.getByText(r.replies.find((x) => x.value === 1)!.text, { exact: true }).click()
+    await b.shot('group')
+    await b.click('Next')
+  }
+  await b.click('Hear the decision')
+  await b.clear()
+  assert.equal((await b.save('run')).career.members.length, 3)
+  await b.ctx.close()
+}
+
+async function savesAndRecovery() {
+  const old = JSON.parse(readFileSync('tests/fixtures/save-v1.json', 'utf8'))
+  const a = await open(PHONE, { run: old.act2, meta: old.meta })
+  await a.click(/Continue: week/)
+  await a.shot('old-save')
+  await a.click('Settings')
+  await a.shot('settings')
+  await a.click('Copy my save')
+  const text = await a.page.getByLabel('Your save').inputValue()
+  const cash = (await a.save('run')).cash
+  await a.ctx.close()
+  const b = await open(PHONE)
+  await b.click('Settings')
+  await b.click('Load a copied save')
+  await b.page.getByLabel('Paste a save here').fill('nonsense')
+  await b.click('Replace my save')
+  await b.page.getByText(/Nothing was changed/).waitFor()
+  await b.page.getByLabel('Paste a save here').fill(text)
+  await b.click('Replace my save')
+  await b.page.getByRole('button', { name: /Continue: week/ }).waitFor()
+  assert.equal((await b.save('run')).cash, cash)
+  await b.click('Scrapbook')
+  await b.shot('scrapbook')
+  for (const t of ['Friends', 'Runs', 'Endings']) { await b.click(t); await b.shot(`scrapbook-${t.toLowerCase()}`) }
+  await b.ctx.close()
+  // A damaged run must not lock the player out.
+  const count = problems.length
+  const c = await open(PHONE, { run: { ...base(), job: {} } })
+  await c.click(/Continue/)
+  await c.page.getByText('Well, that broke').waitFor()
+  await c.shot('crash')
+  await c.click('Leave this run')
+  await c.click(/Start the hunt|Find another couch/)
+  problems.splice(count)
+  await c.ctx.close()
+  // A half-written save falls back to the copy before it.
+  const d = await open(PHONE, { run: { ...base(), listings: null }, 'run.bak': { ...base(), cash: 777 } })
+  await d.page.getByText(/went back to the one before/).waitFor()
+  await d.shot('restored')
+  await d.click('Got it')
+  await d.click(/Continue/)
+  await d.page.locator('.shift').first().click()
+  assert.ok((await d.save('run')).cash > 777)
+  // A second tab takes over, and the first one stops saving.
+  const two = await d.ctx.newPage()
+  await two.goto(url)
+  await two.getByRole('button', { name: /Continue/ }).waitFor()
+  await d.page.getByText('Playing somewhere else').waitFor()
+  await d.shot('other-tab')
+  await two.close()
+  await d.click('Play here instead')
+  await d.page.getByRole('button', { name: /Continue/ }).waitFor()
+  await d.ctx.close()
+}
+
+/** One way to play without touching the screen. `reach` moves focus there one step at a time, as a player would. */
+type Press = (what: 'up' | 'down' | 'left' | 'right' | 'choose' | 'back' | 'next' | 'tab') => Promise<void>
+function hands(page: playwright.Page, press: Press) {
+  const reach = async (name: string | RegExp) => {
+    const want = page.getByRole('button', { name }).first()
+    await want.waitFor()
+    for (let i = 0; i < 45; i++) {
+      const way = await want.evaluate((e) => {
+        const at = document.activeElement!
+        if (at === e) return 'here' as const
+        const a = at.getBoundingClientRect(), b = e.getBoundingClientRect()
+        if (at === document.body) return 'down' as const
+        if (b.top >= a.bottom - 6) return 'down' as const
+        if (b.bottom <= a.top + 6) return 'up' as const
+        return b.left > a.left ? 'right' as const : 'left' as const
+      })
+      if (way === 'here') return press('choose')
+      await press(way)
+    }
+    throw new Error(`could not reach ${name}. Focus is on: ${await page.evaluate(() => document.activeElement?.textContent?.slice(0, 60))}`)
+  }
+  return reach
+}
+async function withoutTouch(kind: 'keys' | 'pad') {
+  const { page, save, shot, ctx } = await open({ width: 1280, height: 800 })
+  const press: Press = kind === 'keys'
+    ? (w) => page.keyboard.press({ up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', choose: 'Enter', back: 'Escape', next: 'n', tab: 'e' }[w])
+    : async (w) => {
+      // A pretend controller: hold one button for a few frames, then let go.
+      await page.evaluate(async (b) => {
+        const w = window as unknown as { pad?: { buttons: { pressed: boolean }[] } }
+        if (!w.pad) {
+          w.pad = { connected: true, index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) } as never
+          navigator.getGamepads = () => [w.pad] as never
+          dispatchEvent(new Event('gamepadconnected'))
+        }
+        const frames = (n: number) => new Promise<void>((done) => { const f = () => (n-- ? requestAnimationFrame(f) : done()); f() })
+        w.pad!.buttons[b].pressed = true
+        await frames(3)
+        w.pad!.buttons[b].pressed = false
+        await frames(3)
+      }, { up: 12, down: 13, left: 14, right: 15, choose: 0, back: 1, next: 3, tab: 5 }[w])
+    }
+  const reach = hands(page, press)
+  const phase = async () => (await save('run')).phase as string
+  await reach('Settings')
+  await shot(`${kind}-settings`)
+  await press('back')
+  await reach('Start the hunt')
+  for (const b of ['Next', 'Next', 'Move in', /^Business/, /^Gentle/, 'Start day one']) await reach(b)
+  assert.deepEqual([(await save('run')).difficulty, (await save('run')).path], ['gentle', 'business'])
+  await press('down')
+  await press('choose')
+  await reach('Get up')
+  await reach(/Search the board/)
+  await shot(`${kind}-today`)
+  await press('tab')
+  await reach('Quick Apply')
+  assert.equal((await save('run')).apps.length, 1)
+  await press('next')
+  assert.equal(await phase(), 'night')
+  await reach(/^Rest/)
+  // Play on to a job, a home, and the first week of Act 2, whatever comes up on the way.
+  const s = base()
+  for (const k in s.skills) s.skills[k as E.SkillId] = 9
+  s.cash = 9000
+  const app = E.sendApplication(s, { ...s.listings[0], company: 'crumbly' })
+  Object.assign(app, { status: 'interview', round: 2, day: 10, lift: 8 })
+  await page.evaluate((r) => localStorage.setItem('thehunt.run', JSON.stringify(r)), s)
+  await page.reload()
+  await reach(/Continue: day 9/)
+  await press('tab')
+  await reach(/Go to the interview/)
+  await reach('Sit down')
+  while (await phase() === 'interview') {
+    const game = (await save('run')).interview.game as E.MiniGame
+    for (const r of game.rounds) {
+      if ('cards' in r) { for (const p of 'STAR') await reach(r.cards.find((c) => c.part === p)!.text); await reach('Tell the story') }
+      else if (kind === 'keys') await page.keyboard.press(String(1 + ('mood' in r ? r.replies.findIndex((x) => E.scoreReply(r.mood, x.style) === 1) : 'options' in r ? r.answer : r.replies.findIndex((x) => x.value === 1))))
+      else await reach('mood' in r ? r.replies.find((x) => E.scoreReply(r.mood, x.style) === 1)!.text : 'options' in r ? r.options[r.answer] : r.replies.find((x) => x.value === 1)!.text)
+      await reach(/^(Next)$/)
+    }
+    await reach('Hear the decision')
+  }
+  await page.locator('.moment').waitFor()
+  await press('back')
+  await reach(/Accept/)
+  await page.locator('.moment').waitFor()
+  await press('back')
+  await page.locator('.moment').waitFor({ state: 'detached' })
+  for (let i = 0; i < 4 && (await page.locator('.dock nav [aria-current]').textContent()) !== 'Today'; i++) await press('tab')
+  await reach(/View apartments/)
+  await reach(/^Sign/)
+  await reach('Start the job')
+  for (let i = 0; i < 8 && await phase() !== 'day'; i++) { await press('down'); await press('choose'); await page.waitForTimeout(150) }
+  assert.deepEqual([(await save('run')).act, await phase()], [2, 'day'])
+  await shot(`${kind}-work`)
+  await press('next')
+  assert.equal(await phase(), 'night')
+  await ctx.close()
+}
+const keyboardOnly = () => withoutTouch('keys')
+const controllerOnly = () => withoutTouch('pad')
+
+/** Every main screen at the largest text, in high contrast, with fast animations and less motion. */
+async function comfort() {
+  await Promise.all([[320, 568], [390, 844], [430, 932], [768, 1024], [844, 390], [1280, 800]].map(async ([width, height]) => {
+    const settings = { text: 3, contrast: true, calm: true, fast: true, guide: false }
+    const s = base()
+    Object.assign(E.sendApplication(s, { ...s.listings[0], id: 900, company: 'crumbly' }), { status: 'interview', day: 10 })
+    const { click, shot, ctx } = await open({ width, height }, { run: s, settings })
+    await shot('comfort-title')
+    await click('Settings')
+    await shot('comfort-settings')
+    await click('Back')
+    await click(/Continue/)
+    await shot('comfort-today')
+    for (const t of [/^Jobs/, /^Resume/, /^People/, /^You$/]) { await click(t); await shot(`comfort-${String(t).replace(/\W/g, '').toLowerCase()}`) }
+    await click(/Head home/)
+    await shot('comfort-night')
+    await ctx.close()
+  }))
+}
+
+/** A daily couch beside a run of your own: neither is lost, and the result can be shared. */
+async function dailyCouch() {
+  const own = base()
+  const meta = { ...E.newMeta(), runs: 3, firstMoveInRun: 2 }
+  const { page, click, shot, save, ctx } = await open(PHONE, { run: own, meta })
+  await click(/Daily couch/)
+  await shot('daily')
+  await page.locator('.calendar button').nth(3).click()
+  await click('Play this day')
+  const daily = await save('run')
+  assert.equal(daily.daily, E.dateKey(new Date(Date.now() - 3 * 864e5)))
+  assert.equal((await save('parked')).id, own.id)
+  await page.reload()
+  await shot('title-two-runs')
+  await click(/Your run, day 9/)
+  assert.deepEqual([(await save('run')).id, (await save('parked')).id], [own.id, daily.id])
+  await page.reload()
+  await click(/A daily couch, day 1/)
+  await page.locator('dialog .choices button').first().click()
+  await click('Get up')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await click('End this run')
+  await page.locator('.danger').click()
+  await shot('daily-ending')
+  await click('Share this result')
+  await page.getByText(/^Copied/).or(page.getByLabel('Your result')).first().waitFor()
+  await click('Spend it on Life Lessons')
+  assert.equal((await save('run')).id, own.id)
+  assert.equal(await save('parked'), null)
+  assert.ok((await save('meta')).daily[daily.daily].score >= 0)
+  await ctx.close()
+  const b = await open(PHONE, { meta })
+  await b.click('Find another couch')
+  await b.click(/^Hiring freeze/)
+  await b.shot('twists')
+  await b.click('Start day one')
+  assert.equal((await b.save('run')).twist, 'freeze')
+  await b.ctx.close()
+}
+
+/** Winning opens the AI job market. Plays its new parts, from the choice of market to a machine for a rival. */
+async function newGamePlus() {
+  const meta = { ...E.newMeta(), runs: 4, wins: 1, firstMoveInRun: 3 }
+  const a = await open(PHONE, { meta })
+  await a.shot('plus-title')
+  await a.click('Find another couch')
+  await a.page.getByText('What has changed').scrollIntoViewIfNeeded()
+  await a.shot('plus-new')
+  await a.click('Start day one')
+  assert.equal((await a.save('run')).ai, true)
+  await a.ctx.close()
+  for (const size of [PHONE, { width: 320, height: 568 }, { width: 1280, height: 800 }]) {
+    const s = E.newRun(meta, 'tech', 'sam', 11, { ai: true })
+    Object.assign(s, { phase: 'day', slots: 3, breakChoices: [], day: 9, story: { base: 3, seen: 0 } })
+    for (const k in s.skills) s.skills[k as E.SkillId] = 8
+    s.listings = Array.from({ length: 3 }, () => E.makeListing(s))
+    s.listings.forEach((l, i) => { l.ghost = i < 2; l.company = ['crumbly', E.makeListing(s).company, E.makeListing(s).company][i]; if (i < 2) l.blurb = 'This posting helps investors feel that we are growing.' })
+    s.contacts = [{ id: 900, name: 'Ana Ruiz', company: 'crumbly', interest: 'music', warmth: 2, usedDay: -9, look: 4 }]
+    const app = E.sendApplication(s, { ...E.makeListing(s), company: 'crumbly' })
+    Object.assign(app, { status: 'interview', day: 10, prep: E.makeGame(s, 'bot', 'tech') })
+    const b = await open(size, { run: s, meta })
+    await b.click(/Continue/)
+    await b.shot('plus-today')
+    await b.click(/^Jobs/)
+    await b.click(/^AI writing: off/)
+    assert.equal((await b.save('run')).drafting, true)
+    await b.page.getByText('"That job is not real."').first().scrollIntoViewIfNeeded()
+    await b.shot('plus-jobs')
+    await b.click(/Go to the interview/)
+    await b.shot('plus-bot-intro')
+    await b.click('Sit down')
+    for (const r of (await b.save('run')).interview.game.rounds as E.BotRound[]) {
+      await b.page.getByText(r.tell).waitFor()
+      await b.page.getByText(r.replies.find((x) => E.scoreReply(r.mood, x.style) === 1)!.text).click()
+      if (r.updated) await b.shot('plus-bot')
+      await b.page.locator('.after button').click()
+    }
+    await b.click('Hear the decision')
+    assert.equal((await b.save('run')).apps[0].round, 2)
+    await b.ctx.close()
+  }
+  // At work: the machine wants your promotion. Then winning a classic run opens all of this.
+  for (const level of [0, 2]) {
+    const m = E.newRun(meta, 'tech', 'sam', 11, { ai: true })
+    m.job = { listing: m.listings[0], startDay: 1, owed: 0 }
+    E.enterAct2(m, { id: 1, name: 'Studio', quirk: '', deposit: 1, rent: 100, calm: 0 })
+    Object.assign(m, { phase: 'day', slots: 3, breakChoices: [] })
+    m.career!.level = level
+    for (const k in m.skills) m.skills[k as E.SkillId] = 9
+    const c = await open(PHONE, { run: m, meta })
+    await c.click(/Continue/)
+    await c.page.getByRole('button', { name: /Outshine it/ }).scrollIntoViewIfNeeded()
+    await c.shot(`plus-rival${level}`)
+    await c.click(/Outshine it/)
+    await c.ctx.close()
+  }
+  const w = base()
+  w.job = { listing: w.listings[0], startDay: 1, owed: 0 }
+  E.enterAct2(w, { id: 1, name: 'Studio', quirk: '', deposit: 1, rent: 100, calm: 0 })
+  Object.assign(w, { phase: 'ended', breakChoices: [], end: { reason: 'executive', xp: 90 } })
+  w.career!.level = 4
+  const won = { run: w, meta: { ...meta, recordedRuns: [w.id] } }
+  const d = await open(PHONE, won)
+  await d.click(/See how it ended/)
+  await d.page.getByText('New Game+ is open').scrollIntoViewIfNeeded()
+  await d.shot('plus-unlock')
+  await d.ctx.close()
+  // The smallest phone at the largest text.
+  const tiny = { width: 320, height: 568 }
+  const big = { settings: { text: 3 } }
+  const e = await open(tiny, { ...won, ...big })
+  await e.click(/See how it ended/)
+  await e.page.getByRole('button', { name: /Life Lessons/ }).scrollIntoViewIfNeeded()
+  await e.shot('plus-unlock-big')
+  await e.ctx.close()
+  const j = E.newRun(meta, 'tech', 'sam', 11, { ai: true })
+  Object.assign(j, { phase: 'day', slots: 3, breakChoices: [], day: 9, drafting: true })
+  const f = await open(tiny, { run: j, meta, ...big })
+  await f.click(/Continue/)
+  await f.click(/^Jobs/)
+  await f.shot('plus-jobs-big')
+  await f.ctx.close()
+}
+
 async function otherSizes() {
-  for (const size of [{ width: 320, height: 568 }, { width: 430, height: 932 }, { width: 1280, height: 800 }]) {
+  for (const size of [{ width: 320, height: 568 }, { width: 430, height: 932 }, { width: 768, height: 1024 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
     const wallet = { v: 1, owned: [], entries: [{ id: 'a', earned: 15, purchased: 0, reason: '', at: 0 }] }
-    const a = await open(size, { run: base(), wallet })
+    const a = await open(size, { run: { ...base(), streak: 12, cash: 12345 }, wallet })
     await a.shot('title')
     await a.click(/Continue/)
     await a.shot('today')
+    frames.push(`${size.width}px ${await a.page.evaluate(() => new Promise<number>((done) => { const t: number[] = []; const f = (n: number) => { t.push(n); if (t.length < 40) requestAnimationFrame(f); else done(Math.round((t[39] - t[0]) / 39)) }; requestAnimationFrame(f) }))} ms`)
     for (const t of [/^Jobs/, /^Resume/, /^You$/]) { await a.click(t); await a.shot(String(t).replace(/\W/g, '').toLowerCase()) }
-    await a.click(/Decor/)
+    if (size.width < 350) { await a.page.reload(); await a.click(/^Style/) } else await a.click(/^Style/)
     await a.click('12 tickets')
     assert.equal((await a.save('settings')).theme, 'theme-sorbet')
     await a.shot('decor')
@@ -230,7 +659,8 @@ async function otherSizes() {
     exec.job = { listing: exec.listings[0], startDay: 1, owed: 0 }
     E.enterAct2(exec, { id: 1, name: 'Studio', quirk: '', deposit: 1, rent: 100, calm: 0 })
     Object.assign(exec, { phase: 'day', slots: 3, breakChoices: [] })
-    Object.assign(exec.career!, { level: 3, team: 6, home: 3, hopOffer: 'zest' })
+    Object.assign(exec.career!, { level: 3, home: 3, hopOffer: 'zest', cuts: 3, members: makeMembers(exec, 5), goal: { id: 'loved', due: 6, done: 0 } })
+    exec.career!.project = exec.career!.options[0]
     const b = await open(size, { run: exec })
     await b.click(/Continue/)
     await b.shot('director')
@@ -240,9 +670,13 @@ async function otherSizes() {
   }
 }
 
-const results = await Promise.allSettled([firstRun(), interviewing(), networkingAndYou(), failAndReturn(), climb(), otherSizes()])
+const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus }
+// Name some scenarios to run only those: npm run e2e -- climb firstRun
+const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
+const results = await Promise.allSettled(chosen.map((k) => SCENARIOS[k]()))
 await browser.close()
 server.httpServer.close()
-results.forEach((r, i) => console.log(r.status === 'fulfilled' ? 'ok  ' : 'FAIL', ['first run, reload, offline', 'interviews and offer', 'networking', 'fail, learn, run again', 'move in and promotion', 'other screen sizes'][i], r.status === 'rejected' ? r.reason : ''))
+results.forEach((r, i) => console.log(r.status === 'fulfilled' ? 'ok  ' : 'FAIL', chosen[i], r.status === 'rejected' ? r.reason : ''))
+if (frames.length) console.log('     time per frame:', frames.join(', '))
 for (const p of new Set(problems)) console.log('PROBLEM', p)
 process.exit(problems.length || results.some((r) => r.status === 'rejected') ? 1 : 0)

@@ -1,4 +1,5 @@
 import type { PathId, QuizRound, Style } from '../engine/types'
+import { MORE_QUESTIONS, MORE_QUIZ, MORE_STORIES } from './interviews-more'
 
 /** Each mood has one best style and one that is merely fine. */
 export const MOODS: Record<string, { name: string; best: Style; ok: Style; tells: string[] }> = {
@@ -20,6 +21,7 @@ export const QUESTIONS: { q: string; a: Record<Style, string> }[] = [
   { q: 'Tell me about a time you failed.', a: { concise: 'I missed a deadline by guessing. Now I ask on day one.', story: 'Picture 300 mugs, and every one of them says "Word\'s Best Boss".', evidence: 'A launch slipped two weeks. I added a checklist, and the next four were on time.', buzz: 'I do not fail. I prototype outcomes.' } },
   { q: 'What are your salary expectations?', a: { concise: 'The top of your posted range.', story: 'My grandmother sold fabric. She taught me never to go first.', evidence: 'Similar roles here pay 8% above your range. I can show you.', buzz: 'I think of compensation as shared belief, expressed monthly.' } },
   { q: 'Do you have any questions for us?', a: { concise: 'What does a good first month look like?', story: 'I saw the mural in the lobby. Who painted it?', evidence: 'Three people held this role in two years. What changed?', buzz: 'If this company were a weather system, where is it heading?' } },
+  ...MORE_QUESTIONS,
 ]
 
 export const STAR_LABELS: Record<string, string> = { S: 'Situation', T: 'Task', A: 'Action', R: 'Result' }
@@ -33,6 +35,7 @@ export const STORIES: { prompt: string; S: string; T: string; A: string; R: stri
   { prompt: 'A time you worked with someone difficult', S: 'A teammate rejected every idea in every meeting.', T: 'We had one month to agree on a plan.', A: 'I asked him to write the risks list, and then we planned around it.', R: 'His list caught a real problem, and we shipped on time.', X: 'I will not name him. It was Gary.' },
   { prompt: 'A time you learned something quickly', S: 'Our only spreadsheet person went on leave.', T: 'I had to produce the monthly report by Friday.', A: 'I took a course at night and rebuilt it one tab at a time.', R: 'It went out Thursday, with fewer errors than before.', X: 'I do not usually care for Fridays.' },
   { prompt: 'A time you went beyond the job', S: 'A delivery was going to miss a customer’s wedding.', T: 'My job ended at the warehouse door.', A: 'I called ahead, borrowed a van, and met them at the venue.', R: 'The cake stand arrived with nine minutes to spare.', X: 'I was not invited, which is fine.' },
+  ...MORE_STORIES,
 ]
 
 const q = (prompt: string, options: string[], why: string, code?: string): QuizRound => ({ prompt, options, answer: 0, why, code })
@@ -69,6 +72,8 @@ export const QUIZ: Record<PathId, QuizRound[]> = {
     q('Which line break reads best on a sign?', ['"Fresh bread / every morning"', '"Fresh / bread every morning"', '"Fresh bread every / morning"', '"Fre / sh bread every morning"'], 'Break where you would take a breath.'),
   ],
 }
+
+for (const path of Object.keys(MORE_QUIZ) as PathId[]) for (const [prompt, right, wrong, why, code] of MORE_QUIZ[path]) QUIZ[path].push(q(prompt, [right, ...wrong], why, code))
 
 export const CHALLENGES = [
   { goal: 'apply', target: 5, days: 4, cash: 50, text: 'Get {n} applications out in {d} days. I have a bet with a man named Lance.' },

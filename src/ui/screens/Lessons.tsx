@@ -4,11 +4,11 @@ import { Page } from '../bits'
 import { buyLesson, useGame } from '../store'
 
 const BRANCH = { mind: 'Head', hustle: 'Hustle', people: 'People' } as const
-export function Lessons({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
+export function Lessons({ suggest, onBack, onNext }: { suggest: string | null; onBack: () => void; onNext: () => void }) {
   const { meta, run } = useGame()
   return (
     <Page title="Life Lessons" onBack={onBack} aside={<span className="purse">{meta.xp} Experience</span>}>
-      <p className="lead">{meta.runs ? 'You keep these for good. They apply from the next couch on.' : 'Finish a run to earn Experience. What you learn here stays with you for good.'}</p>
+      <p className="lead">{meta.runs ? `You keep these for good. They apply from the next couch on.${suggest ? ` "${LESSON[suggest].name}" would have helped most last time.` : ''}` : 'Finish a run to earn Experience. What you learn here stays with you for good.'}</p>
       {(Object.keys(BRANCH) as (keyof typeof BRANCH)[]).map((b) => (
         <section key={b}>
           <h2>{BRANCH[b]}</h2>
@@ -16,8 +16,8 @@ export function Lessons({ onBack, onNext }: { onBack: () => void; onNext: () => 
             {LESSONS.filter((l) => l.branch === b).map((l) => {
               const s = lessonStatus(meta, l.id)
               return (
-                <button key={l.id} className={`lesson${s.maxed ? ' done' : ''}`} disabled={!s.canBuy} onClick={() => buyLesson(l.id)}>
-                  <b>{l.name}</b><span>{l.text}</span>
+                <button key={l.id} className={`lesson${s.maxed ? ' done' : ''}${suggest === l.id && !s.maxed ? ' suggested' : ''}`} disabled={!s.canBuy} onClick={() => buyLesson(l.id)}>
+                  <b>{l.name}</b>{suggest === l.id && !s.maxed && <em>Would have helped</em>}<span>{l.text}</span>
                   <small><span className="ranks">{l.costs.map((_, i) => <i key={i} className={i < s.rank ? 'on' : ''} />)}</span>{s.maxed ? 'Learned' : s.locked ? `Learn "${LESSON[l.needs!].name}" first` : `${s.cost} Experience`}</small>
                 </button>
               )

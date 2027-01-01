@@ -12,20 +12,35 @@ export function onBack(handler: Back): () => void {
     if (i >= 0) handlers.splice(i, 1)
   }
 }
+/** Runs the newest back handler that does something. Returns false when none did. */
+export function goBack(): boolean {
+  for (let i = handlers.length - 1; i >= 0; i--) if (handlers[i]()) return true
+  return false
+}
 /** Calls back when the app is hidden or shown, so timers can pause. */
 export function onVisibility(callback: (visible: boolean) => void): () => void {
   const listener = () => callback(!document.hidden)
   document.addEventListener('visibilitychange', listener)
   return () => document.removeEventListener('visibilitychange', listener)
 }
+let updated = false
+let tell = () => {}
+/** Calls back once a newer version has been downloaded and the next reload will use it. */
+export function onUpdate(callback: () => void): () => void {
+  tell = callback
+  if (updated) callback()
+  return () => { tell = () => {} }
+}
 export function startPlatform() {
   if (Capacitor.isNativePlatform()) {
     void App.addListener('backButton', () => {
-      for (let i = handlers.length - 1; i >= 0; i--) if (handlers[i]()) return
-      void App.minimizeApp()
+      if (!goBack()) void App.minimizeApp()
     })
   } else if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     // Offline play on the web. The apps already ship every file.
-    navigator.serviceWorker.register('./sw.js').catch(() => {})
+    const sw = navigator.serviceWorker
+    let had = !!sw.controller // The very first install is not an update.
+    sw.addEventListener('controllerchange', () => { if (had) { updated = true; tell() } had = true })
+    sw.register('./sw.js').then((r) => onVisibility((v) => { if (v) r.update().catch(() => {}) })).catch(() => {})
   }
 }

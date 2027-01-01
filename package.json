@@ -10,7 +10,8 @@
     "test": "vitest run",
     "balance": "tsx scripts/balance.ts 200 sensible & tsx scripts/balance.ts 200 expert; wait",
     "e2e": "tsx tests/e2e/playthrough.ts",
-    "mobile:sync": "npm run build && cap sync"
+    "mobile:sync": "npm run build && cap sync",
+    "size": "tsx scripts/size.ts"
   },
   "repository": {
     "type": "git",
@@ -24,6 +25,7 @@
   "dependencies": {
     "@capacitor/app": "^9.0.3",
     "@capacitor/core": "^9.2.1",
+    "@capacitor/haptics": "^9.0.0",
     "@capacitor/preferences": "^9.0.3",
     "@fontsource-variable/figtree": "^6.0.1",
     "@fontsource-variable/grandstander": "^6.0.2",
@@ -36,11 +38,15 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "playwright": "1.63.0",
     "tsx": "^4.23.18",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
 }
