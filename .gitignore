@@ -8,3 +8,4 @@ ios/App/build
 android/.gradle
 android/app/build
 .netlify
+tests/native/output

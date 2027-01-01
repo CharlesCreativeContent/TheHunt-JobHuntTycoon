@@ -80,26 +80,34 @@ The game is live at https://job-hunt-tycoon.netlify.app, on the Netlify site `jo
 
 `scripts/share.mjs` takes the picture shown when someone shares the link.
 
-## Wrap it for iOS and Android
+## iPhone and Android apps
 
-Capacitor is already configured. These commands need Node 24 or newer. iOS also needs a Mac with Xcode, and Android needs Android Studio.
+The app projects are in `ios/` and `android/`. They hold the same game, with saves in native storage, the phone's share sheet, and vibration.
+
+The `Apps` check on GitHub builds both on every pull request and plays them, Android in an emulator and iPhone in Apple's simulator. Open a finished run to download `the-hunt-android-test-app`, which installs on an Android phone.
+
+To run them yourself, use Node 24 or newer. iPhone needs a Mac with Xcode 26 or newer, and Android needs Android Studio.
 
 ```bash
-npm install @capacitor/ios @capacitor/android
-```
-```bash
-npx cap add ios
-```
-```bash
-npx cap add android
+npm ci
 ```
 ```bash
 npm run mobile:sync
 ```
+```bash
+npx cap open ios
+```
+```bash
+npx cap open android
+```
 
-Then open each project with `npx cap open ios` or `npx cap open android`.
+Run `npm run mobile:sync` again after every change to the game. `node scripts/icons.mjs` redraws every icon and launch image from `public/icon.svg`.
 
-Before the first store build, confirm `appId` in `capacitor.config.ts`, because it can't change after release. `assets/icon.png` is a 1024px source icon. Lock the app to portrait in each native project.
+Before the first store release:
+
+- **App ID:** confirm `com.charlescreativecontent.thehunt` in `capacitor.config.ts`. It can't change after release.
+- **Signing:** choose your Apple team in Xcode, and create an upload key in Android Studio. Keep the key out of this repository and back it up.
+- **Version:** raise the version and build number in each project for every upload.
 
 ## Payments
 
