@@ -1,20 +1,20 @@
 // Plays the built game in a real browser. Run `npm run build` first, then `npm run e2e`.
-// Needs Playwright with Chromium (global or local). Screenshots go to tests/e2e/output.
+// Set BROWSER to firefox or webkit to use those engines. Screenshots go to tests/e2e/output.
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import * as playwright from 'playwright'
 import { preview } from 'vite'
 import { readFileSync } from 'node:fs'
 import * as E from '../../src/engine'
 import { makeMembers } from '../../src/engine/rivals'
 import type { RunState } from '../../src/engine'
 
-const { chromium } = createRequire(import.meta.url)('playwright')
+const BROWSER = (process.env.BROWSER ?? 'chromium') as 'chromium' | 'firefox' | 'webkit'
 const OUT = 'tests/e2e/output'
 mkdirSync(OUT, { recursive: true })
-const server = await preview({ preview: { port: 4179, strictPort: true } })
-const url = 'http://localhost:4179/'
-const browser = await chromium.launch()
+const server = await preview({ preview: { port: 4179 } })
+const url = server.resolvedUrls!.local[0]
+const browser = await playwright[BROWSER].launch()
 const problems: string[] = []
 
 async function open(size: { width: number; height: number }, saves: Record<string, unknown> = {}) {
@@ -311,7 +311,7 @@ async function savesAndRecovery() {
   await b.ctx.close()
   // A damaged run must not lock the player out.
   const count = problems.length
-  const c = await open(PHONE, { run: { ...base(), listings: null } })
+  const c = await open(PHONE, { run: { ...base(), job: {} } })
   await c.click(/Continue/)
   await c.page.getByText('Well, that broke').waitFor()
   await c.shot('crash')
@@ -319,6 +319,24 @@ async function savesAndRecovery() {
   await c.click(/Start the hunt|Find another couch/)
   problems.splice(count)
   await c.ctx.close()
+  // A half-written save falls back to the copy before it.
+  const d = await open(PHONE, { run: { ...base(), listings: null }, 'run.bak': { ...base(), cash: 777 } })
+  await d.page.getByText(/went back to the one before/).waitFor()
+  await d.shot('restored')
+  await d.click('Got it')
+  await d.click(/Continue/)
+  await d.click(/Work a gig/)
+  assert.ok((await d.save('run')).cash > 777)
+  // A second tab takes over, and the first one stops saving.
+  const two = await d.ctx.newPage()
+  await two.goto(url)
+  await two.getByRole('button', { name: /Continue/ }).waitFor()
+  await d.page.getByText('Playing somewhere else').waitFor()
+  await d.shot('other-tab')
+  await two.close()
+  await d.click('Play here instead')
+  await d.page.getByRole('button', { name: /Continue/ }).waitFor()
+  await d.ctx.close()
 }
 
 async function otherSizes() {
@@ -349,9 +367,12 @@ async function otherSizes() {
   }
 }
 
-const results = await Promise.allSettled([firstRun(), interviewing(), networkingAndYou(), failAndReturn(), climb(), friendsAndReviews(), savesAndRecovery(), otherSizes()])
+const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, interviewing, networkingAndYou, failAndReturn, climb, friendsAndReviews, savesAndRecovery, otherSizes }
+// Name some scenarios to run only those: npm run e2e -- climb firstRun
+const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
+const results = await Promise.allSettled(chosen.map((k) => SCENARIOS[k]()))
 await browser.close()
 server.httpServer.close()
-results.forEach((r, i) => console.log(r.status === 'fulfilled' ? 'ok  ' : 'FAIL', ['first run, reload, offline', 'interviews and offer', 'networking', 'fail, learn, run again', 'move in and promotion', 'friends, reviews, group interview', 'old saves, backup, recovery', 'other screen sizes'][i], r.status === 'rejected' ? r.reason : ''))
+results.forEach((r, i) => console.log(r.status === 'fulfilled' ? 'ok  ' : 'FAIL', chosen[i], r.status === 'rejected' ? r.reason : ''))
 for (const p of new Set(problems)) console.log('PROBLEM', p)
 process.exit(problems.length || results.some((r) => r.status === 'rejected') ? 1 : 0)

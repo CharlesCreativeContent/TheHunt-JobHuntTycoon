@@ -25,7 +25,8 @@ let timer: ReturnType<typeof setInterval> | undefined
 const volume = { music: 0.6, effects: 0.8 }
 
 export function unlock() {
-  if (ctx) { if (ctx.state === 'suspended' && !document.hidden) void ctx.resume().catch(() => {}); return }
+  // iPhones also use a state named "interrupted", after a call or an alarm. Any tap brings the sound back.
+  if (ctx) { if (ctx.state !== 'running' && ctx.state !== 'closed' && !document.hidden) void ctx.resume().catch(() => {}); return }
   const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
   if (!Ctx) return
   try { ctx = new Ctx() } catch { return }

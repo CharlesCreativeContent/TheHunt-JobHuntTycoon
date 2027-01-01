@@ -18,6 +18,14 @@ export function onVisibility(callback: (visible: boolean) => void): () => void {
   document.addEventListener('visibilitychange', listener)
   return () => document.removeEventListener('visibilitychange', listener)
 }
+let updated = false
+let tell = () => {}
+/** Calls back once a newer version has been downloaded and the next reload will use it. */
+export function onUpdate(callback: () => void): () => void {
+  tell = callback
+  if (updated) callback()
+  return () => { tell = () => {} }
+}
 export function startPlatform() {
   if (Capacitor.isNativePlatform()) {
     void App.addListener('backButton', () => {
@@ -26,6 +34,9 @@ export function startPlatform() {
     })
   } else if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     // Offline play on the web. The apps already ship every file.
-    navigator.serviceWorker.register('./sw.js').catch(() => {})
+    const sw = navigator.serviceWorker
+    let had = !!sw.controller // The very first install is not an update.
+    sw.addEventListener('controllerchange', () => { if (had) { updated = true; tell() } had = true })
+    sw.register('./sw.js').then((r) => onVisibility((v) => { if (v) r.update().catch(() => {}) })).catch(() => {})
   }
 }

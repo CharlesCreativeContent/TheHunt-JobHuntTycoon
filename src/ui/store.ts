@@ -6,7 +6,7 @@ import * as E from '../engine'
 import type { Action, Meta, PathId, RunState } from '../engine'
 import { play, setVolume } from '../platform/audio'
 import { setHaptics } from '../platform/haptics'
-import { storage, type Slot } from '../platform/storage'
+import { claimTab, keepSaves, storage, type Slot } from '../platform/storage'
 import { badges, clearFx, react } from './fx'
 import { DEFAULT_LOOK, type Look } from './scenes/Person'
 
@@ -19,10 +19,14 @@ export interface Game {
   settings: Settings
   /** Set when the device refuses to save, so the player can be told. */
   saveFailed: boolean
+  /** What happened to a damaged save, until the player has read it. */
+  recovered: 'restored' | 'lost' | null
+  /** Another tab has taken over. This one must not save any more. */
+  elsewhere: boolean
 }
 const SLOTS: Slot[] = ['run', 'meta', 'wallet', 'settings']
 const defaults: Settings = { untimed: false, theme: DEFAULT_THEME, look: DEFAULT_LOOK, music: 0.6, effects: 0.8, vibration: true, guide: true }
-let state: Game = { ready: false, run: null, meta: E.newMeta(), wallet: newWallet(), settings: defaults, saveFailed: false }
+let state: Game = { ready: false, run: null, meta: E.newMeta(), wallet: newWallet(), settings: defaults, saveFailed: false, recovered: null, elsewhere: false }
 const listeners = new Set<() => void>()
 
 function set(patch: Partial<Game>) {
@@ -34,7 +38,7 @@ function set(patch: Partial<Game>) {
   }
   listeners.forEach((l) => l())
   for (const slot of SLOTS) {
-    if (before.ready && state[slot] !== before[slot])
+    if (before.ready && !state.elsewhere && state[slot] !== before[slot])
       storage.save(slot, state[slot]).catch(() => {
         if (!state.saveFailed) set({ saveFailed: true })
       })
@@ -49,14 +53,21 @@ function readSettings(raw: unknown): Settings {
   return { ...s, look }
 }
 export async function loadGame() {
-  const [run, meta, wallet, settings] = await Promise.all(SLOTS.map((s) => storage.load(s).catch(() => null)))
-  set({ run: E.migrateRun(run), meta: E.migrateMeta(meta), wallet: migrateWallet(wallet), settings: readSettings(settings) })
+  claimTab(() => set({ elsewhere: true }))
+  const usable: Record<Slot, (raw: unknown) => boolean> = {
+    run: (r) => !!E.migrateRun(r), settings: (r) => typeof r === 'object',
+    meta: (r) => typeof (r as Meta).v === 'number', wallet: (r) => Array.isArray((r as Wallet).entries) && Array.isArray((r as Wallet).owned),
+  }
+  const found = await Promise.all(SLOTS.map((s) => storage.load(s, usable[s]).catch(() => ({ value: null, state: 'ok' as const }))))
+  const [run, meta, wallet, settings] = found.map((f) => f.value)
+  const states = found.map((f) => f.state)
+  set({ recovered: states.includes('lost') ? 'lost' : states.includes('restored') ? 'restored' : null, run: E.migrateRun(run), meta: E.migrateMeta(meta), wallet: migrateWallet(wallet), settings: readSettings(settings) })
   set({ ready: true })
 }
 
 export function dispatch(action: Action) {
   const prev = state.run
-  if (!prev) return
+  if (!prev || state.elsewhere) return
   const run = E.reduce(prev, action)
   if (run === prev) return
   let meta = E.recordRun(state.meta, run)
@@ -71,6 +82,7 @@ export function dispatch(action: Action) {
 }
 export function startRun(path: PathId, friend: string) {
   clearFx()
+  if (state.meta.runs) keepSaves()
   set({ run: E.newRun(state.meta, path, friend, (Math.random() * 2 ** 31) | 0) })
 }
 export const clearRun = () => { clearFx(); set({ run: null }) }
@@ -78,6 +90,7 @@ export function buyLesson(id: string) {
   const meta = E.buyLesson(state.meta, id)
   if (meta !== state.meta) { play('level'); set({ meta }) }
 }
+export const readRecovery = () => set({ recovered: null })
 export const changeSettings = (patch: Partial<Settings>) => set({ settings: { ...state.settings, ...patch } })
 export function buyItem(id: string) {
   const wallet = buy(state.wallet, ITEM[id])
@@ -85,7 +98,11 @@ export function buyItem(id: string) {
   play('ticket')
   set({ wallet, settings: ITEM[id].kind === 'theme' ? { ...state.settings, theme: id } : state.settings })
 }
-export const resetAll = () => { clearFx(); set({ run: null, meta: E.newMeta(), wallet: newWallet(), settings: defaults }) }
+export function resetAll() {
+  clearFx()
+  set({ run: null, meta: E.newMeta(), wallet: newWallet(), settings: defaults })
+  for (const slot of SLOTS) void storage.eraseCopies(slot)
+}
 
 /** The whole save as one piece of text, for moving to another device. */
 export function exportSave() {

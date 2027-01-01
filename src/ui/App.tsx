@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { setTrack, type Track } from '../platform/audio'
 import { Crash } from './Crash'
 import { Effects } from './Effects'
-import { clearRun, useGame, type Game } from './store'
+import { onUpdate } from '../platform/lifecycle'
+import { clearRun, readRecovery, useGame, type Game } from './store'
 import { GameScreen, Toast } from './screens/GameScreen'
 import { Title } from './screens/Title'
 import { NewRun } from './screens/NewRun'
@@ -31,13 +32,22 @@ function Main() {
   const [from, setFrom] = useState<View>('title')
   const open = (v: View) => { setFrom(view); go(v); window.scrollTo(0, 0) }
   const song = songFor(view, game)
-  useEffect(() => { setTrack(song) }, [song])
+  const [update, setUpdate] = useState(false)
+  useEffect(() => { setTrack(game.elsewhere ? null : song) }, [song, game.elsewhere])
+  useEffect(() => onUpdate(() => setUpdate(true)), [])
   if (!game.ready) return <div className="loading" />
+  if (game.elsewhere) return (
+    <main className="crash"><h1>Playing somewhere else</h1><p>The game is open in a newer tab. Your progress is saved there.</p><button className="primary wide" onClick={() => location.reload()}>Play here instead</button></main>
+  )
+  // Never in the middle of a day: only on the title screen, or once the evening is spent.
+  const calm = view === 'title' || (view === 'game' && game.run?.phase === 'night' && game.run.slots <= 0)
   const back = () => go(from === 'game' && game.run ? 'game' : 'title')
 
   return (
     <>
       {game.saveFailed && <p className="save-warning" role="alert">This device is not letting the game save. Progress will be lost when you close it.</p>}
+      {update && calm && <p className="notice" role="status">A new version is ready. <button onClick={() => location.reload()}>Update now</button></p>}
+      {game.recovered && <p className="notice" role="alert">{game.recovered === 'restored' ? 'Your last save was damaged, so the game went back to the one before it.' : 'Part of your save was damaged and could not be read. A copied save can bring it back, in Settings.'} <button onClick={readRecovery}>Got it</button></p>}
       {view === 'title' && <Title open={open} />}
       {view === 'new' && <NewRun onBack={() => go('title')} onStart={() => go('game')} />}
       {view === 'lessons' && <Lessons onBack={back} onNext={() => go('new')} />}

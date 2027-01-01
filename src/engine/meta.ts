@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, BREAK, EVENT, FRIEND, FRIENDS, LESSON, MILESTONES, STORY_PARTS } from '../content'
+import { ACHIEVEMENTS, BREAK, EVENT, FRIEND, FRIENDS, LESSON, MILESTONES, PATHS, STORY_PARTS } from '../content'
 import { SAVE_VERSION } from './helpers'
 import { makeMembers, makeRival } from './rivals'
 import { pick } from './rng'
@@ -72,6 +72,9 @@ export const newAchievements = (meta: Meta, run: RunState | null) => ACHIEVEMENT
 export function migrateRun(raw: unknown): RunState | null {
   const r = raw as RunState | null
   if (!r || typeof r !== 'object' || !(r.v === 1 || r.v === SAVE_VERSION) || !r.skills || !r.phase || !Array.isArray(r.breaks) || !FRIEND[r.friend]) return null
+  const lists = [r.listings, r.apps, r.contacts, r.bullets, r.apartments, r.report, r.milestones, r.seenEvents, r.breakChoices, r.routines?.owned, r.routines?.active]
+  const numbers = [r.rng, r.day, r.slots, r.cash, r.energy, r.morale, r.patience, ...Object.values(r.skills)]
+  if (!lists.every(Array.isArray) || !numbers.every(Number.isFinite) || !r.counts || !r.rep || !r.study || !PATHS[r.path] || (r.act === 2 && !r.career)) return null
   const s = structuredClone(r)
   s.breaks = s.breaks.filter((b) => BREAK[b])
   if (s.v === 1) {

@@ -36,6 +36,8 @@
 .decor-scene { height: 205px; } .decor-text { padding: 12px 14px 14px; display: grid; gap: 6px; } .decor-text button { margin-top: 4px; }
 .toggle { display: flex; justify-content: space-between; align-items: center; gap: 16px; background: var(--card); border-radius: 18px; padding: 14px 16px; } .toggle b { display: block; } .toggle input { width: 26px; height: 26px; accent-color: var(--teal); }
 .confirm { background: var(--card); border-radius: 18px; padding: 16px; display: grid; gap: 12px; }
+.notice { position: fixed; top: calc(10px + var(--top)); left: 50%; translate: -50% 0; z-index: 50; width: min(460px, calc(100% - 20px)); display: flex; align-items: center; gap: 12px; justify-content: space-between; background: #fdfefc; color: #1d2b3a; padding: 8px 8px 8px 16px; border-radius: 14px; box-shadow: 0 8px 24px #0006; font-size: .95rem; }
+.notice button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 10px; background: #0a5c62; color: #fff; font-weight: 650; }
 .save-warning { position: fixed; inset: 0 0 auto; z-index: 50; background: #c13848; color: #fff; padding: calc(8px + var(--top)) 16px 8px; text-align: center; font-weight: 600; }
 
 .title-links { grid-template-columns: auto auto; gap: 2px 28px; justify-content: start; }
