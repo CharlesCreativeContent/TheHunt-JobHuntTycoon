@@ -1,9 +1,10 @@
-import { pathSkills, ROUTINES, SHIFT, SKILLS } from '../../content'
+import { FRIEND, pathSkills, ROUTINES, SHIFT, SKILLS } from '../../content'
 import * as E from '../../engine'
 import type { RunState } from '../../engine'
 import { ActionCard, money } from '../bits'
 import { Icon } from '../Icon'
 import { dispatch } from '../store'
+import { EveningCards } from './Life'
 import { SkillList } from './You'
 
 const GOALS: Record<E.ChallengeGoal, string> = { apply: 'applications', study: 'study sessions', chat: 'new contacts', gig: 'gigs', interviewWin: 'interview passed' }
@@ -40,7 +41,24 @@ function Shifts({ run: s }: { run: RunState }) {
   )
 }
 
-export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume' | 'people' | 'you') => void }) {
+/** What happens after day 30, while there is still time to do something about it. */
+function NextCouch({ run: s }: { run: RunState }) {
+  if (s.day < 10 || s.day > E.STAGE_DAY || s.job && s.cash > E.DEPOSIT) return null
+  const { stay, friends } = E.couches(s)
+  const best = [...s.contacts].sort((a, b) => b.talks - a.talks)[0]
+  const ok = stay || friends.length > 0
+  return (
+    <section className={`card couch-plan${ok ? ' ok' : ''}`}>
+      <h2>After day {E.STAGE_DAY} <small>{E.STAGE_DAY + 1 - s.day} days to go</small></h2>
+      <ul>
+        <li className={stay ? 'on' : ''}><Icon name={stay ? 'check' : 'home'} size={18} /><span><b>Stay with {FRIEND[s.friend].name}</b> Patience {Math.round(s.patience)}, needs {E.STAY_PATIENCE}</span></li>
+        <li className={friends.length ? 'on' : ''}><Icon name={friends.length ? 'check' : 'people'} size={18} /><span><b>{friends.length ? `${friends.map((c) => c.name).join(' or ')} would have you` : 'Or find another couch'}</b> {friends.length ? '' : best?.talks ? `${best.name}: ${best.talks} of ${E.FRIEND_TALKS} messages` : `Message one contact on ${E.FRIEND_TALKS} evenings`}</span></li>
+      </ul>
+    </section>
+  )
+}
+
+export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume' | 'people' | 'life' | 'you') => void }) {
   const day = !['night', 'drill', 'event'].includes(s.phase)
   const out = s.slots <= 0
   const interview = s.apps.find((a) => E.interviewOpen(s, a))
@@ -73,17 +91,20 @@ export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume'
         <>
           <div className="actions">
             {ahead && <ActionCard hot icon="search" title={`Prepare for ${E.companyName(ahead.listing.company)}`} text="Learn how they interview" cost={`1 slot, ${E.COST.prep} energy`} dim={out} onClick={() => dispatch({ type: 'prep', listing: ahead.listing.id })} />}
-            <ActionCard icon="moon" title="Rest" text="Energy +24, morale +7" cost="1 slot" dim={out} onClick={() => dispatch({ type: 'rest' })} />
+            <ActionCard icon="moon" title="Rest" text={`Energy +${E.restGain(s)}, morale +7`} cost="1 slot" dim={out} onClick={() => dispatch({ type: 'rest' })} />
             <ActionCard coach="chores" icon="broom" title="Do chores" text="Patience +15" cost={`1 slot, ${E.COST.chores} energy`} dim={out} onClick={() => dispatch({ type: 'chores' })} />
             <ActionCard icon="doc" title="Edit your resume" text={`${s.bullets.length} of 4 lines used`} cost={`1 slot, ${E.COST.resume} energy`} dim={out} onClick={() => go('resume')} />
             <ActionCard icon="chat" title="Message someone" text={s.contacts.length ? `${s.contacts.length} contact${s.contacts.length > 1 ? 's' : ''}` : 'Meet people at events first'} cost={`1 slot, ${E.COST.message} energy`} dim={out || !s.contacts.length} onClick={() => go('people')} />
+            <EveningCards run={s} go={() => go('life')} />
             {routines.length > 0 && <ActionCard hot icon="gear" title="Set up a routine" text={`${ROUTINES[routines[0]].name} is ready to build`} cost={`1 slot, ${E.COST.routine} energy`} dim={out} onClick={() => go('you')} />}
           </div>
+          <NextCouch run={s} />
           <SkillList run={s} study />
         </>
       )}
+      {day && <NextCouch run={s} />}
       {day && <Shifts run={s} />}
-      {s.job && <section className="card"><h2>Your job</h2><p>{s.job.listing.title} at {E.companyName(s.job.listing.company)}. {money(s.job.listing.pay)} a day, paid every four days. Work fills two day slots.</p></section>}
+      {s.job && <section className="card"><h2>Your job</h2><p>{s.job.listing.title} at {E.companyName(s.job.listing.company)}. {money(E.dayPay(s))} a day, paid every four days. Work takes one day slot.</p></section>}
       {s.apartments.length > 0 && (
         <section>
           <h2>Apartments you saw</h2>

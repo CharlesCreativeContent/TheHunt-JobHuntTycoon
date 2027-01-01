@@ -1,5 +1,5 @@
 // Players made of code. They use only actions a person has, and back the balance script and tests.
-import { BULLETS, LESSONS, PATHS, pathSkills, ROUTINES, SHIFT } from '../src/content'
+import { BULLETS, GEAR, HOBBIES, LESSONS, PATHS, pathSkills, ROUTINES, SHIFT } from '../src/content'
 import * as E from '../src/engine'
 import { rand, pick } from '../src/engine/rng'
 import type { Action, Meta, PathId, RunState } from '../src/engine'
@@ -40,6 +40,32 @@ function habit(s: RunState): Action | undefined {
   return off && want.some((x) => s.routines.owned.includes(x) || ready(x)) && want !== HABITS ? { type: 'toggleRoutine', id: off } : undefined
 }
 
+/** What a planner buys, best first. Others buy what catches their eye. */
+const WISH = ['boots', 'ebike', 'headphones', 'topper', 'cards', 'suit', 'espresso', 'chair', 'horseshoe', 'lamp', 'watch', 'cabin', 'coach']
+function shop(s: RunState, savvy: boolean): Action | undefined {
+  // Things take a while to pay for themselves, so nobody shops in the last weeks.
+  if (s.act === 1 && s.day > 42) return
+  const open = GEAR.filter((g) => !s.gear.includes(g.id) && (!g.act || g.act === s.act))
+  const g = savvy ? WISH.map((id) => open.find((x) => x.id === id)).find((x) => x) : open[0]
+  return g && s.cash >= g.cost + (s.act === 1 ? 60 : 400) && (!savvy || !s.job || s.act === 2 || g.cost < 700) ? { type: 'buyGear', id: g.id } : undefined
+}
+/** Evenings that are not about the hunt: a hobby, a post, a date. */
+function offTheClock(s: RunState, st: Style, r: R): Action | undefined {
+  // With a job, nights are free, and nobody sits out four slots in a row.
+  if (!s.job && rand(r) > 0.35 + st.savvy * 0.3) return
+  const now = E.turnNo(s)
+  if (s.energy >= 10 && s.cash > 80) {
+    if (!s.partner && s.matches.length) return { type: 'askOut', match: Math.max(0, s.matches.findIndex((m) => st.savvy > 0.7 && ['accountant', 'actor', 'teacher'].includes(m.kind))) }
+    if (!s.partner) return { type: 'findDates' }
+    if (s.partner.last < now) return { type: 'date', idea: s.cash > 1200 ? 1 : 0 }
+  }
+  if (s.online.posted < now && rand(r) < 0.6) return { type: 'post', style: st.savvy > 0.7 ? 'story' : pick(r, ['advice', 'story', 'hot'] as const) }
+  const mine = Object.keys(s.hobbies).filter((id) => s.hobbies[id] < 15)
+  const want = st.savvy > 0.7 ? ['woodwork', 'running', 'chess'] : mine.length ? mine : HOBBIES.map((h) => h.id)
+  const id = st.savvy > 0.7 ? want.find((x) => (s.hobbies[x] ?? 0) < 15) : pick(r, want)
+  return id && (s.hobbies[id] !== undefined || Object.keys(s.hobbies).length < 3) ? { type: 'hobby', id } : undefined
+}
+
 export function decide(s: RunState, st: Style, r: R): Action {
   const c = s.career
   const main = PATHS[s.path].skills
@@ -65,6 +91,10 @@ export function decide(s: RunState, st: Style, r: R): Action {
       return { type: 'negotiate', move: n.over || !next || !savvy ? 'done' : next }
     }
     case 'drill': return { type: 'finishDrill', right: rand(r) < (st.savvy > 0.7 ? 0.92 : 0.6) }
+    case 'stage': {
+      const { stay, friends } = E.couches(s)
+      return { type: 'moveCouch', contact: friends.length && (!stay || s.patience < 60) ? friends[0].id : null }
+    }
     case 'movein': return { type: 'enterAct2' }
     case 'interview': return { type: 'finishInterview', score: st.play[0] + rand(r) * (st.play[1] - st.play[0]) }
     case 'networking': {
@@ -90,6 +120,8 @@ export function decide(s: RunState, st: Style, r: R): Action {
     }
   }
   if (st.drafts && s.ai && !c && !s.drafting && s.phase === 'day' && !s.applyCredit) return { type: 'toggleDrafting' }
+  const wants = shop(s, savvy)
+  if (wants) return wants
   if (s.phase === 'day') {
     if (s.slots <= 0) return { type: 'goHome' }
     if (c) {
@@ -130,20 +162,28 @@ export function decide(s: RunState, st: Style, r: R): Action {
     if (!need) return { type: 'sleep' }
     const auto = habit(s)
     if (auto) return auto
-    if (c.stress > (s.slots === 2 ? 30 : 62)) return { type: 'rest' }
+    if (c.stress > (s.slots >= 3 ? 35 : 60)) return { type: 'rest' }
+    const fun = offTheClock(s, st, r)
+    if (fun) return fun
     const k = [...main].sort((a, b) => s.skills[b] - s.skills[a])[0]
     if (s.skills[k] < need.skill) return { type: 'study', skill: k }
     if (s.skills.talk < need.talk) return { type: 'study', skill: 'talk' }
     if (c.perf >= 60 && !c.hopOffer && rand(r) < 0.4) return { type: 'recruiterCall' }
     return c.stress > 20 ? { type: 'rest' } : { type: 'study', skill: 'talk' }
   }
-  if (s.patience < 20 && s.energy >= 9) return { type: 'chores' }
+  // Somebody has to want you there for the second month.
+  const plan = s.day > 12 && s.day <= E.STAGE_DAY && !E.couches(s).friends.length
+  if (s.energy >= 9 && s.patience < (plan && s.day > 22 ? E.STAY_PATIENCE + 6 : 20) && rand(r) < 0.4 + st.savvy * 0.6) return { type: 'chores' }
   if (s.energy < (savvy ? 45 : 25) || s.morale < 30) return { type: 'rest' }
   const ahead = s.apps.find((a) => a.status === 'interview' && !a.prep)
   if (ahead && !s.job && s.energy >= 20 && rand(r) < st.savvy) return { type: 'prep', listing: ahead.listing.id }
   const auto = habit(s)
   if (auto) return auto
   if (s.bullets.length < 4) return { type: 'saveResume', ...bestResume(s, st.savvy < 0.7 && rand(r) < 0.25) }
+  const close = plan && [...s.contacts].sort((a, b) => b.talks - a.talks).find((x) => x.usedDay < s.day)
+  if (close && rand(r) < 0.5) return { type: 'message', contact: close.id }
+  const fun = offTheClock(s, st, r)
+  if (fun) return fun
   const warm = s.contacts.find((x) => x.usedDay < s.day - 1)
   if (warm && !s.job && rand(r) < 0.35) return { type: 'message', contact: warm.id }
   if (s.job) return { type: s.energy < 80 ? 'rest' : 'sleep' }
@@ -209,6 +249,8 @@ export function randomAction(s: RunState, r: R): Action {
     { type: 'installRoutine', id: pick(r, Object.keys(ROUTINES)) }, { type: 'toggleRoutine', id: pick(r, Object.keys(ROUTINES)) },
     { type: 'answerChallenge', accept: rand(r) < 0.7 }, { type: 'pickProject', index: 0 }, { type: 'work' }, { type: 'politics' }, { type: 'mentor' }, { type: 'toggleDelegate' },
     { type: 'promotion' }, { type: 'recruiterCall' }, { type: 'takeHop' }, { type: 'upgradeHome' },
+    { type: 'moveCouch', contact: null }, { type: 'moveCouch', contact: s.contacts.find(E.isFriend)?.id ?? null }, { type: 'buyGear', id: pick(r, GEAR).id }, { type: 'hobby', id: pick(r, HOBBIES).id }, { type: 'post', style: pick(r, ['advice', 'story', 'hot'] as const) },
+    { type: 'findDates' }, { type: 'askOut', match: Math.floor(rand(r) * 3) }, { type: 'date', idea: Math.floor(rand(r) * 3) },
   ])
 }
 

@@ -1,11 +1,11 @@
 import { advanceProject, beginPromotion, HOMES, promotionBlockers, PROMOTION, recruiterCall, topSkill, workOutput, workStress } from './act2'
 import { finish, spend } from './act1'
-import { clamp, mod, tally, toast } from './helpers'
+import { clamp, mod, multi, tally, toast } from './helpers'
 import { pick } from './rng'
 import { chooseGoal, countGoal, faceRival } from './rivals'
 import type { Action, RunState } from './types'
 
-export const coffeeStanding = (s: RunState) => Math.round(9 + s.skills.talk * 1.2 + mod(s, 'politics'))
+export const coffeeStanding = (s: RunState) => Math.round((9 + s.skills.talk * 1.2 + mod(s, 'politics')) * multi(s, 'charm'))
 
 /** Act 2 actions. Returns null when the action isn't one of them. */
 export function reduceWork(prev: RunState, s: RunState, a: Action): RunState | null {

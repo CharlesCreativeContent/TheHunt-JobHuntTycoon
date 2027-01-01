@@ -1,6 +1,7 @@
 import { AI_BAR } from './ai'
 import { COMPANIES, COMPANY, PATHS, PROJECTS } from '../content'
-import { clamp, milestone, mod, news, toast } from './helpers'
+import { lifeTurn, turnNo } from './life'
+import { clamp, milestone, mod, multi, news, toast } from './helpers'
 import { makeInterview } from './hiring'
 import { guarded, weeklyRoutines } from './routines'
 import { offerBreaks } from './upgrades'
@@ -9,10 +10,10 @@ import { int, roll, sample, shuffle } from './rng'
 import type { Part } from './hiring'
 import type { Apartment, Career, EndReason, ProjectCard, RunState } from './types'
 
-export const WEEK_SLOTS = 3
-export const EVENING_SLOTS = 2
-export const weekSlots = (s: RunState) => WEEK_SLOTS + guarded(s)
-export const eveningSlots = (s: RunState) => EVENING_SLOTS + mod(s, 'eveningSlots')
+export const WEEK_SLOTS = 4
+export const EVENING_SLOTS = 4
+export const weekSlots = (s: RunState) => WEEK_SLOTS + mod(s, 'daySlots') + guarded(s)
+export const eveningSlots = (s: RunState) => EVENING_SLOTS + mod(s, 'eveningSlots') + mod(s, 'nightSlots')
 /** Weeks a company waits for your next promotion before standing starts to fall faster: up or out. */
 export const PATIENT_WEEKS = 12
 /** What each promotion asks for, indexed by your current level. */
@@ -33,12 +34,15 @@ export const jobTitle = (s: RunState, level = s.career!.level) => PATHS[s.path].
 const weeklyPay = (s: RunState, c: Career, level = c.level) =>
   Math.round(((s.job?.listing.pay ?? 80) * 5 * [1, 1.5, 2.2, 3.3, 5][level] * (1 + mod(s, 'salary'))) / 10) * 10
 
+/** What lands in your account each week. */
+export const payNow = (s: RunState) => Math.round((s.career!.pay * multi(s, 'pay')) / 10) * 10
+
 export function makeProjects(s: RunState): ProjectCard[] {
   const c = s.career!
   const skills = shuffle(s, PATHS[s.path].skills)
   return sample(s, PROJECTS[s.path], 3).map((name, i) => {
     const big = i // one small, one medium, one large
-    return { name, skill: skills[i], size: 44 + c.level * 24 + big * 20, done: 0, due: 2 + big, perf: 27 + big * 12 }
+    return { name, skill: skills[i], size: 185 + c.level * 100 + big * 84, done: 0, due: 2 + big, perf: 27 + big * 12 }
   })
 }
 
@@ -57,6 +61,8 @@ export function enterAct2(s: RunState, apt: Apartment) {
   s.apps = []
   s.applyCredit = 0
   s.routines.active = []
+  s.matches = []
+  if (s.partner) s.partner.last = turnNo(s)
   s.challenge = null
   s.interview = null
   s.networking = null
@@ -65,11 +71,11 @@ export function enterAct2(s: RunState, apt: Apartment) {
 }
 
 export const workOutput = (s: RunState, skill = s.career?.project?.skill) =>
-  skill ? Math.round((9 + s.skills[skill] * 4.2) * (1 + mod(s, 'workOutput')) * (s.career!.stress > 75 ? 0.75 : 1)) + (s.career?.rival?.ally ? 4 : 0) : 0
+  skill ? Math.round((9 + s.skills[skill] * 4.2) * (1 + mod(s, 'workOutput')) * multi(s, 'work') * (s.career!.stress > 75 ? 0.75 : 1)) + (s.career?.rival?.ally ? 12 : 0) : 0
 export const workStress = (s: RunState) => Math.max(4, Math.round(15 + s.career!.level * 2 + mod(s, 'stressWork') - Math.floor(s.skills.grit / 2)))
 /** Weekly project progress from your team when you delegate. People do twice as much in their own field. */
 export const teamOutput = (s: RunState, skill = s.career!.project?.skill) =>
-  Math.round(s.career!.members.reduce((t, m) => t + (m.skill === skill ? 10 : 5), 0) * teamPace(s))
+  Math.round(s.career!.members.reduce((t, m) => t + (m.skill === skill ? 30 : 15), 0) * teamPace(s))
 /** How fast a team works. Morale of 70 is normal speed. */
 export const teamPace = (s: RunState) => (s.career!.teamMorale / 100 + 0.3) * (1 + mod(s, 'teamWork'))
 /** What a week does to team morale. */
@@ -172,9 +178,10 @@ export function nextWeek(s: RunState): EndReason | null {
   const c = s.career!
   s.report = []
   s.quiet = 0
-  const net = c.pay - c.rent - 150
+  const pay = payNow(s)
+  const net = pay - c.rent - 150
   s.cash = Math.max(0, s.cash + net)
-  news(s, `Payday: $${c.pay}. After rent and food you kept $${net}.`, true)
+  news(s, `Payday: $${pay}. After rent and food you kept $${net}.`, true)
   c.stress = clamp(c.stress - 2 - c.calm - mod(s, 'weekRest'))
   const overdue = Math.max(0, c.weekInLevel - PATIENT_WEEKS)
   const fade = Math.max(0, 5 + c.level * 1.2 + s.heat * 0.5 + mod(s, 'standingDecay')) + overdue * 1.5
@@ -195,6 +202,7 @@ export function nextWeek(s: RunState): EndReason | null {
   } else if (c.members.length) c.teamMorale = clamp(c.teamMorale + teamDrift(s))
   teamWeek(s, c)
   weeklyRoutines(s)
+  lifeTurn(s)
 
   if (c.project) {
     c.project.due--

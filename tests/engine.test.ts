@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { BOT_TELLS, BREAKS, bulletText, BULLETS, EVENTS, GHOST_BLURBS, INTERESTS, LESSONS, MISSES, MOODS, PATHS, pathSkills, QUESTIONS, ROUTINES, SHIFTS, UPGRADES } from '../src/content'
+import { BOT_TELLS, BREAKS, bulletText, BULLETS, EVENTS, GEAR_BY_ID, GHOST_BLURBS, INTERESTS, LESSONS, MISSES, MOODS, PATHS, pathSkills, QUESTIONS, ROUTINES, SHIFTS, UPGRADES } from '../src/content'
 import { CATALOG, ITEM } from '../src/economy/catalog'
 import { pickEvent } from '../src/engine/events'
 import { makeDrill } from '../src/engine/drills'
@@ -20,17 +20,17 @@ function fresh(seed = 7, meta = E.newMeta()): RunState {
 const atDay = (seed = 7) => run({ type: 'startDay' })(fresh(seed))
 
 describe('day and night', () => {
-  test('a day has three slots and a night has two', () => {
+  test('a day and a night have four slots each', () => {
     let s = atDay()
-    expect(s.slots).toBe(3)
-    s = run({ type: 'browse' }, { type: 'browse' }, { type: 'browse' })(s)
+    expect(s.slots).toBe(4)
+    s = run({ type: 'browse' }, { type: 'browse' }, { type: 'browse' }, { type: 'browse' })(s)
     expect(s.slots).toBe(0)
     const listings = s.listings.length
     s = E.reduce(s, { type: 'browse' })
     expect(s.listings.length).toBe(listings)
     expect(s.toast?.tone).toBe('bad')
     s = E.reduce(s, { type: 'goHome' })
-    expect([s.phase, s.slots]).toEqual(['event', 2])
+    expect([s.phase, s.slots]).toEqual(['event', 4])
     s = run({ type: 'choose', index: 0 }, { type: 'sleep' })(s)
     expect(s.day).toBe(2)
   })
@@ -41,14 +41,14 @@ describe('day and night', () => {
     expect(s).toEqual(copy)
     expect(E.reduce(s, { type: 'browse' })).toEqual(a)
   })
-  test('day 30 without a home ends the run', () => {
-    const s = { ...atDay(), day: 30, phase: 'night' as const }
+  test('day 60 without a home ends the run', () => {
+    const s = { ...atDay(), day: 60, phase: 'night' as const }
     expect(E.reduce(s, { type: 'sleep' }).end?.reason).toBe('time')
   })
-  test('a job takes two of the three day slots', () => {
+  test('a job takes one of the four day slots', () => {
     const s = atDay()
     s.job = { listing: s.listings[0], startDay: 1, owed: 0 }
-    expect(E.daySlots(s)).toBe(1)
+    expect(E.daySlots(s)).toBe(3)
   })
 })
 
@@ -72,7 +72,7 @@ describe('resume and applications', () => {
     let s = E.reduce(atDay(), { type: 'browse' })
     const [a, b] = s.listings
     s = run({ type: 'apply', listing: a.id }, { type: 'apply', listing: b.id })(s)
-    expect(s.slots).toBe(1)
+    expect(s.slots).toBe(2)
     expect(s.apps).toHaveLength(2)
   })
 })
@@ -119,7 +119,7 @@ describe('interviews and offers', () => {
     expect(E.scoreStar(['S', 'T', 'X', 'R'])).toBe(0.75)
   })
   test('a lease needs both a job and the deposit', () => {
-    let s = E.reduce({ ...atDay(), cash: 9000 }, { type: 'viewApartments' })
+    let s = E.reduce({ ...atDay(), cash: 30000 }, { type: 'viewApartments' })
     const lease: Action = { type: 'signLease', apartment: s.apartments[0].id }
     expect(E.reduce(s, lease).phase).toBe('day')
     s.job = { listing: E.makeListing(s), startDay: 1, owed: 0 }
@@ -396,7 +396,7 @@ describe('choices that matter', () => {
       let t = E.reduce(s, { type: 'sleep' })
       expect(t.phase).toBe('break')
       t = E.reduce(t, { type: 'pickBreak', id: t.breakChoices[0] })
-      if (seed % 2) { expect(t.phase).toBe('morning'); phases.report++ } else if (t.phase !== 'morning') { expect(t.phase).toBe('day'); expect(t.slots).toBe(3); phases.quiet++ }
+      if (seed % 2) { expect(t.phase).toBe('morning'); phases.report++ } else if (t.phase !== 'morning') { expect(t.phase).toBe('day'); expect(t.slots).toBe(4); phases.quiet++ }
     }
     expect(phases.quiet).toBeGreaterThan(20)
   })
@@ -488,7 +488,7 @@ describe('New Game+', () => {
     s.listings = [l]
     expect(E.knownFake(s, l)).toBe(false)
     for (let i = 0; i < 60; i++) expect(E.sendApplication({ ...structuredClone(s), rng: i }, l).willReply).toBe(false)
-    s.contacts = [{ id: 1, name: 'Ana', company: l.company, interest: 'music', warmth: 1, usedDay: -9, look: 1 }]
+    s.contacts = [{ id: 1, name: 'Ana', company: l.company, interest: 'music', warmth: 1, talks: 0, usedDay: -9, look: 1 }]
     expect(E.knownFake(s, l)).toBe(true)
     expect(E.reduce(s, { type: 'applyBest' })).toBe(s)
   })
@@ -698,5 +698,111 @@ describe('the second round of player requests', () => {
   })
   test('each new upgrade, event, and big break has its own id', () => {
     for (const list of [[...BREAKS, ...UPGRADES], EVENTS]) expect(new Set(list.map((x) => x.id)).size).toBe(list.length)
+  })
+})
+
+describe('sixty days, and a life outside the hunt', () => {
+  const night = (over: Partial<RunState> = {}): RunState => ({ ...atDay(), phase: 'night', slots: 4, story: { base: 3, seen: 0 }, ...over })
+  const pal = (talks: number, interest = 'baking'): E.Contact => ({ id: 900, name: 'Noor', company: 'crumbly', interest, warmth: 2, usedDay: -9, look: 4, talks })
+
+  test('the second month needs a patient friend, or a contact you wrote to three times', () => {
+    const last = (over: Partial<RunState>) => E.reduce(night({ day: 30, slots: 0, ...over }), { type: 'sleep' })
+    expect(last({ patience: 40, contacts: [pal(2)] }).end?.reason).toBe('time')
+    const kept = last({ patience: 60 })
+    expect([kept.day, kept.phase]).toEqual([31, 'stage'])
+    expect(E.reduce(kept, { type: 'moveCouch', contact: 900 })).toBe(kept)
+    const stayed = E.reduce(kept, { type: 'moveCouch', contact: null })
+    expect([stayed.phase, stayed.host]).toEqual(['break', null])
+    const out = last({ patience: 20, contacts: [pal(3)] })
+    expect(E.reduce(out, { type: 'moveCouch', contact: null })).toBe(out)
+    const moved = E.reduce(out, { type: 'moveCouch', contact: 900 })
+    expect([moved.host?.name, E.hostName(moved), moved.patience]).toEqual(['Noor', 'Noor', 75])
+    // Sam's cheap meals stay with Sam, and Noor's kitchen takes over.
+    expect(E.foodCost(moved) - E.foodCost(out)).toBe(-5)
+    expect(E.storyReady({ ...moved, day: 40, story: { base: 0, seen: 0 } })).toBe(false)
+  })
+  test('three evenings of messages make a friend', () => {
+    let s = night({ contacts: [pal(0)] })
+    for (let d = 0; d < 3; d++) {
+      expect(E.isFriend(s.contacts[0])).toBe(false)
+      s = E.reduce({ ...s, day: 5 + d, slots: 4 }, { type: 'message', contact: 900 })
+      // Once an evening, however many slots are left.
+      expect(E.reduce(s, { type: 'message', contact: 900 })).toBe(s)
+    }
+    expect(E.isFriend(s.contacts[0])).toBe(true)
+    expect(s.toast?.text).toContain('friends now')
+  })
+  test('sources multiply each other, and reach pay, study, replies, rest, and work', () => {
+    const s = night({ gear: ['boots', 'headphones', 'cards', 'topper'], hobbies: { woodwork: 15 } })
+    expect(E.multi(s, 'pay')).toBeCloseTo(1.12 * 1.2)
+    expect(E.multiParts(s, 'pay').map((p) => p.label)).toEqual(['Store', 'Hobbies'])
+    const plain = night()
+    expect(E.studyPoints(s)).toBeCloseTo(E.studyPoints(plain) * 1.25)
+    expect(E.restGain(s)).toBe(29)
+    const l = s.listings[0]
+    expect(E.replyChance(s, l, 1)).toBeCloseTo(E.replyChance(plain, l, 1) * 1.15)
+    expect(E.replyParts(s, l, 1).reduce((t, p) => t + p.value, 0)).toBeCloseTo(E.replyChance(s, l, 1))
+    const job = { listing: l, startDay: 1, owed: 0 }
+    expect(E.dayPay({ ...s, job })).toBe(Math.round(l.pay * 1.12 * 1.2))
+  })
+  test('the store takes cash once, and an extra slot counts right away', () => {
+    const poor = E.reduce(night({ cash: 10 }), { type: 'buyGear', id: 'lamp' })
+    expect([poor.gear, poor.toast?.tone]).toEqual([[], 'bad'])
+    const s = E.reduce(night({ cash: 5000 }), { type: 'buyGear', id: 'lamp' })
+    expect([s.slots, E.nightSlots(s), s.cash]).toEqual([5, 5, 5000 - GEAR_BY_ID.lamp.cost])
+    expect(E.reduce(s, { type: 'buyGear', id: 'lamp' })).toBe(s)
+    expect(E.reduce(s, { type: 'buyGear', id: 'chair' })).toBe(s)
+  })
+  test('hobbies level up with practice, and only three fit', () => {
+    let s = night()
+    for (let i = 0; i < 15; i++) s = E.reduce({ ...s, slots: 4, energy: 90 }, { type: 'hobby', id: 'running' })
+    expect(E.hobbyLevel(s, 'running')).toBe(5)
+    expect(E.daySlots(s)).toBe(5)
+    for (const id of ['chess', 'guitar']) s = E.reduce({ ...s, slots: 4 }, { type: 'hobby', id })
+    expect(E.reduce(s, { type: 'hobby', id: 'birds' })).toBe(s)
+  })
+  test('one post a night counts, and followers turn into multipliers', () => {
+    const s = E.reduce(night(), { type: 'post', style: 'advice' })
+    expect(s.online.followers).toBeGreaterThan(10)
+    expect(E.reduce(s, { type: 'post', style: 'advice' })).toBe(s)
+    expect(E.multi(night({ online: { followers: 400, posted: 0 } }), 'charm')).toBeCloseTo(1.15)
+  })
+  test('a partner gives a multiplier, then a power, and leaves when ignored', () => {
+    let s = E.reduce(night({ cash: 900 }), { type: 'findDates' })
+    expect(s.matches).toHaveLength(3)
+    s = E.reduce(s, { type: 'askOut', match: 1 })
+    expect([s.partner?.bond, s.matches.length, s.slots]).toEqual([1, 0, 2])
+    expect(E.reduce(s, { type: 'date', idea: 0 })).toBe(s)
+    const love = (bond: number, last = 5) => night({ day: 5, partner: { name: 'Ash', look: 1, kind: 'teacher', bond, last } })
+    expect(E.multi(love(1), 'study')).toBeCloseTo(1.08)
+    expect([E.mod(love(7), 'deepSafe'), E.mod(love(8), 'deepSafe'), E.nightSlots(love(20))]).toEqual([0, 1, 5])
+    s = { ...love(2, -5), day: 12 }
+    for (let d = 0; d < 2; d++) s = E.reduce({ ...s, phase: 'night', slots: 0, patience: 90 }, { type: 'sleep' })
+    expect(s.partner).toBeNull()
+  })
+  test('a second take turns one near miss into a yes, once a run', () => {
+    const s = atDay()
+    const app = E.sendApplication(s, s.listings[0])
+    Object.assign(app, { status: 'interview', round: 1, day: 2 })
+    s.partner = { name: 'Ash', look: 1, kind: 'actor', bond: 8, last: 1 }
+    for (const k in s.skills) s.skills[k as E.SkillId] = 5
+    let t = E.reduce(s, { type: 'startInterview', listing: app.listing.id })
+    const edge = E.interviewEdge(t, t.apps[0])
+    const score = (edge.need - 8 - edge.total) / E.PLAY_POINTS
+    t = E.reduce(t, { type: 'finishInterview', score })
+    expect([t.apps[0].round, t.done.takeTwo]).toEqual([2, 1])
+    const again = E.reduce({ ...s, done: { takeTwo: 1 } }, { type: 'startInterview', listing: app.listing.id })
+    expect(E.reduce(again, { type: 'finishInterview', score }).apps[0].status).toBe('rejected')
+  })
+  test('sixty evenings have enough going on without repeats', () => {
+    expect(EVENTS.filter((e) => e.act === 1 && !e.ai).length).toBeGreaterThanOrEqual(60)
+  })
+  test('a save from before all this still opens', () => {
+    const old = JSON.parse(JSON.stringify(night({ contacts: [pal(0)] })))
+    for (const k of ['host', 'gear', 'hobbies', 'online', 'matches', 'partner']) delete old[k]
+    delete old.contacts[0].talks
+    const s = E.migrateRun({ ...old, v: 4 })!
+    expect([s.v, s.gear, s.partner, s.contacts[0].talks]).toEqual([E.SAVE_VERSION, [], null, 1])
+    expect(E.reduce(s, { type: 'sleep' }).day).toBe(2)
   })
 })

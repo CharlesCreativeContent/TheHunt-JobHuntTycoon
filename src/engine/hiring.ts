@@ -1,6 +1,6 @@
 import { BOT_INTERVIEWERS, BOT_TELLS, GHOST_BLURBS, GROUP, HARD, BLURBS, BULLET, bulletTier, COMPANIES, COMPANY, INTERVIEWERS, MOODS, NAMES, PATHS, QUESTIONS, QUIZ, SKILLS, STORIES } from '../content'
 import { AI_BAR, DRAFT, GHOST_SHARE, SCREENER } from './ai'
-import { changeRep, clamp, milestone, mod } from './helpers'
+import { changeRep, clamp, milestone, mod, multi } from './helpers'
 import { makeDrill } from './drills'
 import { int, pick, roll, sample, shuffle } from './rng'
 import type { Application, GameKind, InterviewState, Listing, MiniGame, PathId, RunState, Style } from './types'
@@ -57,7 +57,7 @@ export interface Part { label: string; value: number; tip?: string }
 
 /** The reasons behind a reply chance, from 0 to 1 each. */
 export function replyParts(s: RunState, l: Listing, match: number): Part[] {
-  return [
+  const parts = [
     { label: 'Resume fit', value: match * 0.58, tip: 'Show the skills and the trait they ask for, in the tone they like.' },
     { label: 'Strong resume lines', value: polish(s) * 0.012, tip: 'Lines get better when their skill reaches level 3, 6, and 10.' },
     { label: 'Reputation there', value: (s.rep[l.company] ?? 0) * 0.004, tip: 'It grows when you meet their people and show up on time.' },
@@ -67,6 +67,9 @@ export function replyParts(s: RunState, l: Listing, match: number): Part[] {
     { label: 'Written by AI, like the rest', value: s.drafting ? DRAFT.reply : 0, tip: 'Write your own for a better chance.' },
     { label: 'The pile of other applicants', value: -PILE - s.heat * 0.03 },
   ].filter((p) => p.value !== 0)
+  const sum = parts.reduce((t, p) => t + p.value, 0)
+  const charm = multi(s, 'charm') - 1
+  return charm && sum > 0 ? [...parts, { label: `Charm multiplier, ×${(1 + charm).toFixed(2)}`, value: sum * charm }] : parts
 }
 export function replyChance(s: RunState, l: Listing, match: number, auto = false) {
   const base = replyParts(s, l, match).reduce((t, p) => t + p.value, 0)

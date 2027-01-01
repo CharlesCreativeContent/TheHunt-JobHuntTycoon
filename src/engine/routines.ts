@@ -1,5 +1,5 @@
 import { COMPANIES, COMPANY, PATHS, ROUTINES } from '../content'
-import { addStudy, clamp, hasRoutine, MASTERY, mastered, mod, news, routinePower } from './helpers'
+import { addStudy, clamp, hasRoutine, MASTERY, mastered, mod, multi, news, routinePower } from './helpers'
 import { makeListing, sendApplication } from './hiring'
 import { toInterview } from './outcome'
 import { pick } from './rng'
@@ -27,7 +27,7 @@ export function morningRoutines(s: RunState) {
     addStudy(s, weak, 0.3 * p('flashcards'))
   }
   if (p('sidegig') && s.energy >= 9) {
-    const pay = 30 * p('sidegig')
+    const pay = Math.round(30 * p('sidegig') * multi(s, 'pay'))
     s.cash += pay
     s.energy -= 9
     news(s, `Your standing gig paid $${pay}.`, true)

@@ -1,7 +1,7 @@
 import { COMPANY, MILESTONES, SKILLS } from '../content'
 import { AI_XP } from './ai'
 import * as A2 from './act2'
-import { ACT1_DAYS, addStudy, changeRep, clamp, mainSkill, milestone, mod, toast } from './helpers'
+import { ACT1_DAYS, addStudy, changeRep, clamp, mainSkill, milestone, mod, remember, toast } from './helpers'
 import { offerBreaks } from './upgrades'
 import { interviewEdge, PLAY_POINTS } from './hiring'
 import { roll } from './rng'
@@ -24,7 +24,7 @@ export function progressChallenge(s: RunState, goal: ChallengeGoal) {
 export function endRun(s: RunState, reason: EndReason) {
   const days = s.act === 1 ? s.day : ACT1_DAYS
   const weeks = s.career ? s.career.week : 0
-  const base = Math.floor(days / 3) + weeks + s.challengesDone * 3 + s.milestones.reduce((t, m) => t + MILESTONES[m].xp, 0)
+  const base = Math.floor(days / 2.5) + weeks + s.challengesDone * 3 + s.milestones.reduce((t, m) => t + MILESTONES[m].xp, 0)
   s.end = { reason, xp: Math.round(base * 1.32 * (1 + mod(s, 'xp') + s.heat * 0.1 + (s.ai ? AI_XP : 0))) }
   s.phase = 'ended'
   s.event = null
@@ -49,6 +49,14 @@ export function toInterview(s: RunState, app: Application, inDays: number) {
 }
 
 
+/** An actor at home is worth one more try, when it was close. */
+const TAKE_TWO = 12
+function takeTwo(s: RunState, total: number, need: number) {
+  if (total >= need || need - total > TAKE_TWO || !mod(s, 'secondTake') || s.done.takeTwo) return total
+  s.done.takeTwo = 1
+  remember(s, `You stopped, smiled, and said "Let me try that again." ${s.partner?.name ?? 'Somebody'} taught you that.`)
+  return need
+}
 export function resolveInterview(s: RunState, play: number) {
   const iv = s.interview!
   s.interview = null
@@ -58,7 +66,8 @@ export function resolveInterview(s: RunState, play: number) {
   if (iv.target.type !== 'job') {
     const hop = iv.target.type === 'hop'
     const edge = A2.promotionEdge(s, hop)
-    if (played + edge.total >= edge.need) {
+    const total = takeTwo(s, played + edge.total, edge.need)
+    if (total >= edge.need) {
       changeRep(s, iv.company, 8)
       if (hop) changeRep(s, s.career!.company, -12)
       if (A2.promote(s, hop ? iv.company : undefined)) return endRun(s, 'executive')
@@ -83,6 +92,7 @@ export function resolveInterview(s: RunState, play: number) {
     total -= 22
     changeRep(s, iv.company, -12)
   }
+  else total = takeTwo(s, total, edge.need)
   if (total >= edge.need) {
     s.counts.interviewWin++
     changeRep(s, iv.company, 8)

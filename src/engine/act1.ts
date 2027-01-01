@@ -1,9 +1,10 @@
 import { APARTMENTS, CATCH_UPS, CHALLENGES, COMPANIES, COMPANY, INTERESTS, MISSES, NAMES, NETWORKING_TITLES, RECRUITERS, ROUTINES, SHIFT, SKILLS } from '../content'
 import { sendable } from './ai'
+import { couches, isFriend, lifeTurn, STAGE_DAY, FRIEND_TALKS, hostName } from './life'
 import { enterAct2, weekSlots } from './act2'
 import { offerBreaks } from './upgrades'
 import {
-  ACT1_DAYS, addStudy, applyBatch, changeRep, clamp, foodCost, mainSkill, maxEnergy, milestone, mod, news, routineSlots, shiftTerms, tally, toast,
+  ACT1_DAYS, addStudy, applyBatch, changeRep, clamp, dayPay, foodCost, mainSkill, maxEnergy, milestone, mod, multi, news, routineSlots, shiftTerms, tally, toast,
 } from './helpers'
 import { draw, interviewOpen, makeGame, makeInterview, makeListing, pickKind, replyChance, resumeMatch, sendApplication } from './hiring'
 import { negotiate, openNegotiation } from './negotiate'
@@ -13,10 +14,14 @@ import { morningRoutines, routineUnlocked } from './routines'
 import { addContact, daySlots, makeShifts } from './run'
 import type { Action, RunState } from './types'
 
-/** A typical deposit. The biggest dial for how hard the couch is. */
-export const DEPOSIT = 5500
+/** A typical deposit, with the first month, the last month, and a fee for the fee. The biggest dial for how hard the couch is. */
+export const DEPOSIT = 18000
 /** Mornings with a big upgrade. Every other morning brings a small one. */
-export const BIG_DAYS = [1, 8, 16, 23]
+export const BIG_DAYS = [1, 8, 16, 24, 31, 38, 46, 53]
+/** Energy from a night on a couch, before anything helps. */
+const SLEEP = 42
+/** A second month is a lot to ask. */
+const LONG_STAY = 0.6
 /** Full days in a row that earn a bonus. */
 export const STREAK = 3
 
@@ -36,7 +41,7 @@ export function nextDay(s: RunState) {
   s.report = []
   s.quiet = 0
   if (s.job && s.day >= s.job.startDay) {
-    s.job.owed += s.job.listing.pay
+    s.job.owed += dayPay(s)
     if ((s.day - s.job.startDay + 1) % 4 === 0) {
       s.cash += s.job.owed
       news(s, `Payday! $${s.job.owed} from ${COMPANY[s.job.listing.company].name}.`, true)
@@ -46,14 +51,18 @@ export function nextDay(s: RunState) {
   const food = foodCost(s)
   const hungry = s.cash < food
   s.cash = Math.max(0, s.cash - food)
-  s.energy = clamp(s.energy + 42 + mod(s, 'sleep') - (hungry ? 15 : 0) - (s.morale < 25 ? 8 : 0), 0, maxEnergy(s))
+  s.energy = clamp(s.energy + Math.round((SLEEP + mod(s, 'sleep')) * multi(s, 'rest')) - (hungry ? 15 : 0) - (s.morale < 25 ? 8 : 0), 0, maxEnergy(s))
   if (hungry) {
     s.morale = clamp(s.morale - 6)
     news(s, 'You were short on food money and slept badly. A gig would help.')
   }
-  s.patience = clamp(s.patience - Math.max(0.5, 2 + mod(s, 'patienceDrain')))
+  s.patience = clamp(s.patience - Math.max(0.5, 2 + mod(s, 'patienceDrain') + (s.day > STAGE_DAY ? LONG_STAY : 0)))
   if (s.patience <= 0) return endRun(s, 'patience')
   if (s.day >= ACT1_DAYS) return endRun(s, 'time')
+  if (s.day === STAGE_DAY) {
+    const open = couches(s)
+    if (!open.stay && !open.friends.length) return endRun(s, 'time')
+  }
   s.day++
 
   // Replies, missed interviews, and expiring offers.
@@ -88,6 +97,7 @@ export function nextDay(s: RunState) {
   s.listings = s.listings.filter((l) => l.expires >= s.day)
 
   morningRoutines(s)
+  lifeTurn(s)
   s.listings = s.listings.slice(-12)
 
   // Recruiter challenges.
@@ -98,7 +108,7 @@ export function nextDay(s: RunState) {
     }
     s.challenge = null
   }
-  if (!s.challenge && s.day >= 3 && s.day <= 25 && roll(s, 0.3)) {
+  if (!s.challenge && s.day >= 3 && s.day <= ACT1_DAYS - 5 && roll(s, 0.3)) {
     const t = pick(s, CHALLENGES)
     s.challenge = {
       recruiter: pick(s, RECRUITERS), goal: t.goal, target: t.target, progress: 0, due: s.day + t.days,
@@ -109,6 +119,10 @@ export function nextDay(s: RunState) {
   if (s.day > s.networkingDay) s.networkingDay = s.day + int(s, 1, 3)
   if (s.cash >= 500) milestone(s, 'saved500')
   if (s.cash >= 1000) milestone(s, 'saved1000')
+  if (s.day === STAGE_DAY - 10 || s.day === STAGE_DAY - 4) {
+    const open = couches(s)
+    if (!open.stay && !open.friends.length) news(s, `${STAGE_DAY + 1 - s.day} days until your month here is up. ${hostName(s)} needs more patience to let you stay, or a contact needs ${FRIEND_TALKS} evenings of messages to be a friend with a couch.`)
+  }
   if (!s.report.length && roll(s, 0.4)) news(s, pick(s, ['A quiet morning. The couch has started to remember your shape.', 'No news. The inbox is mostly shoes.', 'Coffee, toast, and a plan.']), true)
 
   // A day with every slot used builds a streak. Every third one in a row pays.
@@ -123,6 +137,7 @@ export function nextDay(s: RunState) {
   if (s.day === ACT1_DAYS) news(s, 'This is the last day on the couch.')
   s.shifts = makeShifts(s)
   offerBreaks(s, 'morning', BIG_DAYS.includes(s.day))
+  if (s.day === STAGE_DAY + 1) s.phase = 'stage'
 }
 
 export function spend(s: RunState, energy: number, cash = 0): boolean {
@@ -139,7 +154,7 @@ export function spend(s: RunState, energy: number, cash = 0): boolean {
 export const freeSearch = (s: RunState) => s.applyCredit > s.listings.length
 
 export const COST = { browse: 5, apply: 8, network: 12, view: 8, interview: 10, study: 9, resume: 4, message: 3, chores: 9, routine: 6, networkCash: 8, rest: 24, prep: 5, deep: 5 }
-export const studyPoints = (s: RunState) => (1 + mod(s, 'study')) * (s.morale >= 70 ? 1.15 : s.morale < 30 ? 0.8 : 1) * (s.act === 2 ? 1.7 : 1)
+export const studyPoints = (s: RunState) => (1 + mod(s, 'study')) * multi(s, 'study') * (s.morale >= 70 ? 1.15 : s.morale < 30 ? 0.8 : 1) * (s.act === 2 ? 1.7 : 1)
 
 /** A refused action only matters if it left a message for the player. */
 export const finish = (prev: RunState, s: RunState) => (s.toast?.n !== prev.toast?.n ? s : prev)
@@ -281,7 +296,7 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
       const name = COMPANY[app.listing.company].name
       if (old) {
         // The old place pays what it owes, today included, and remembers how you left.
-        const last = old.owed + (s.day >= old.startDay ? old.listing.pay : 0)
+        const last = old.owed + (s.day >= old.startDay ? dayPay(s, old.listing) : 0)
         s.cash += last
         const was = s.apps.find((x) => x.listing.id === old.listing.id)
         if (was) Object.assign(was, { status: 'declined', note: 'You left for something better.' })
@@ -291,7 +306,7 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
         return s
       }
       s.morale = clamp(s.morale + 20)
-      toast(s, `You start tomorrow at ${name}. Work fills 2 of your 3 day slots. Other offers stay open.`, 'good')
+      toast(s, `You start tomorrow at ${name}. Work takes one day slot. Other offers stay open.`, 'good')
       return s
     }
     case 'declineOffer': {
@@ -376,13 +391,15 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
       const who = s.contacts.find((x) => x.id === a.contact)
       if (!night || !act1 || !who || who.usedDay === s.day || !spend(s, COST.message)) return finish(prev, s)
       who.usedDay = s.day
+      who.talks++
+      const close = isFriend(who) && who.talks === FRIEND_TALKS ? ` You are friends now. "My couch is yours if you need it."` : ''
       if (who.warmth < 2) {
         who.warmth++
-        toast(s, pick(s, CATCH_UPS).replace('{name}', who.name).replace('{x}', INTERESTS[who.interest]?.name.toLowerCase() ?? 'work'), 'good')
+        toast(s, pick(s, CATCH_UPS).replace('{name}', who.name).replace('{x}', INTERESTS[who.interest]?.name.toLowerCase() ?? 'work') + close, 'good')
       } else {
         who.warmth = Math.min(3, who.warmth + 1)
         s.listings.push(makeListing(s, who.company, true))
-        toast(s, `${who.name} sent you a listing at ${COMPANY[who.company].name}, with a referral.`, 'good')
+        toast(s, `${who.name} sent you a listing at ${COMPANY[who.company].name}, with a referral.${close}`, 'good')
       }
       changeRep(s, who.company, 2)
       return s

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BREAK, FRIEND, pathSkills, ROUTINES, SKILLS } from '../../content'
+import { BREAK, pathSkills, ROUTINES, SKILLS } from '../../content'
 import * as E from '../../engine'
 import type { RunState } from '../../engine'
 import { ITEM } from '../../economy/catalog'
@@ -66,7 +66,7 @@ export function You({ run: s }: { run: RunState }) {
       {c && (
         <section>
           <h2>Home</h2>
-          <article className="card routine"><div><h3>{E.HOMES[c.home - 1].name}</h3><p>Rent {money(c.rent)} a week. Pay {money(c.pay)} a week.</p></div></article>
+          <article className="card routine"><div><h3>{E.HOMES[c.home - 1].name}</h3><p>Rent {money(c.rent)} a week. Pay {money(E.payNow(s))} a week.</p></div></article>
           {nextHome && <article className="card routine"><div><h3>Move to: {nextHome.name}</h3><p>Recover {nextHome.calm - E.HOMES[c.home - 1].calm} more stress a week. Rent goes up {money(nextHome.rent)}.</p></div><button className="secondary" disabled={s.cash < nextHome.cost} onClick={() => dispatch({ type: 'upgradeHome' })}>Move<small>{money(nextHome.cost)}</small></button></article>}
         </section>
       )}
@@ -76,7 +76,7 @@ export function You({ run: s }: { run: RunState }) {
         <ul className="perks">
           {s.ai && <li><b>New Game+: {E.AI_ERA.name}</b><span>{E.AI_ERA.rules.map(([name]) => name).join(', ')}.</span></li>}
           {(s.twist || s.daily || s.difficulty !== 'standard') && <li><b>{[s.daily && 'Daily couch', s.difficulty !== 'standard' && E.DIFFICULTY[s.difficulty].name, s.twist && E.TWIST[s.twist].name].filter(Boolean).join(', ')}</b><span>{s.twist ? E.TWIST[s.twist].text : s.daily ? 'The same start for everyone today.' : E.DIFFICULTY[s.difficulty].text}</span></li>}
-          {s.act === 1 && <li><b>Staying with {FRIEND[s.friend].name}</b><span>{FRIEND[s.friend].perk}. {FRIEND[s.friend].quirk}.</span></li>}
+          {s.act === 1 && <li><b>Staying with {E.hostPerk(s).name}</b><span>{E.hostPerk(s).text}.</span></li>}
           {room?.perk && <li><b>Your room: {room.name}</b><span>{room.perk}</span></li>}
           {upgrades.map((b) => <li key={b.id}><b>{b.name}{b.times > 1 && ` ×${b.times}`}</b><span>{b.text}</span></li>)}
         </ul>

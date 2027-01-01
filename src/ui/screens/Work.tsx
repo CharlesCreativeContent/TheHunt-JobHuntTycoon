@@ -5,6 +5,7 @@ import { GOALS, RIVAL_STYLE, ROUTINES } from '../../content'
 import { ActionCard, Meter, money, Why } from '../bits'
 import { Avatar, BotAvatar } from '../scenes/Person'
 import { dispatch } from '../store'
+import { EveningCards } from './Life'
 import { SkillList } from './You'
 
 const signed = (n: number) => `${n > 0 ? '+' : ''}${Math.round(n)}`
@@ -25,7 +26,7 @@ function Team({ run: s }: { run: RunState }) {
   )
 }
 
-export function Work({ run: s }: { run: RunState }) {
+export function Work({ run: s, go }: { run: RunState; go: (t: 'life') => void }) {
   const c = s.career!
   const out = s.slots <= 0
   const blockers = E.promotionBlockers(s)
@@ -65,8 +66,9 @@ export function Work({ run: s }: { run: RunState }) {
     return (
       <>
         <div className="actions">
-          <ActionCard icon="moon" title="Switch off" text="Stress -17" cost="1 slot" dim={out} onClick={() => dispatch({ type: 'rest' })} />
+          <ActionCard icon="moon" title="Switch off" text={`Stress -${E.restGain(s)}`} cost="1 slot" dim={out} onClick={() => dispatch({ type: 'rest' })} />
           <ActionCard icon="phone" title="Take a recruiter call" text={c.hopOffer ? 'You have an offer to answer' : 'Might lead to a bigger job elsewhere'} cost="1 slot" dim={out || !!c.hopOffer} onClick={() => dispatch({ type: 'recruiterCall' })} />
+          <EveningCards run={s} go={() => go('life')} />
           {ready && <ActionCard hot icon="gear" title="Set up a routine" text={`${ROUTINES[ready].name} is ready. ${ROUTINES[ready].text}.`} cost={`1 slot${ROUTINES[ready].cost ? `, ${money(ROUTINES[ready].cost)}` : ''}`} dim={out} onClick={() => dispatch({ type: 'installRoutine', id: ready })} />}
         </div>
         <SkillList run={s} study />

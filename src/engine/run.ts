@@ -2,7 +2,7 @@ import { COMPANIES, FRIEND_STORIES, FRIENDS, INTERESTS, NAMES, PATHS, SHIFTS, ST
 import { offerBreaks } from './upgrades'
 import { AI_MODS } from './ai'
 import { DIFFICULTY } from './difficulty'
-import { clamp, DAY_SLOTS, lessonMods, maxEnergy, milestone, mod, SAVE_VERSION, sumMods, WORK_SLOTS } from './helpers'
+import { clamp, DAY_SLOTS, lessonMods, maxEnergy, milestone, mod, NIGHT_SLOTS, SAVE_VERSION, sumMods, WORK_SLOTS } from './helpers'
 import { makeListing } from './hiring'
 import { newMeta } from './meta'
 import { TWIST } from './twists'
@@ -39,6 +39,7 @@ export function newRun(own: Meta, path: PathId, friend: string, seed: number, op
     apartments: [], job: null, networking: null, networkingDay: 0, interview: null, event: null, seenEvents: [],
     challenge: null, challengesDone: 0, career: null,
     report: [], toast: null, log: [], shifts: [], drill: null, asked: [], quiet: 0, practice: 0, difficulty, twist: twist?.id ?? null, daily: opts.daily ?? null, when: {}, milestones: [], end: null,
+    host: null, gear: [], hobbies: {}, online: { followers: 0, posted: 0 }, matches: [], partner: null,
     streak: 0, fullDay: false, story: { base: meta.stories[friend] ?? 0, seen: 0 }, negotiation: null, avoid: meta.recentEvents,
   }
   s.cash += mod(s, 'startCash')
@@ -48,7 +49,7 @@ export function newRun(own: Meta, path: PathId, friend: string, seed: number, op
   for (let i = 0; i < 2; i++) s.listings.push(makeListing(s))
   for (let i = 0; i < (meta.lessons.oldfriend ?? 0) + (twist?.contacts ?? 0); i++) addContact(s, 2)
   s.shifts = makeShifts(s)
-  s.report = ['Day one on the couch. Thirty days to find a job and a place of your own.']
+  s.report = ['Day one on the couch. You have thirty days here, and thirty more if somebody will have you. Find a job and a place of your own.']
   offerBreaks(s, 'morning')
   return s
 }
@@ -62,9 +63,10 @@ export function addContact(s: RunState, warmth: number, from?: { name: string; c
     name: pick(s, NAMES.filter((n) => !used.has(n))), company: pick(s, COMPANIES).id,
     interest: pick(s, Object.keys(INTERESTS) as Interest[]), look: int(s, 0, 999),
   }
-  s.contacts.push({ id: s.nextId++, warmth: Math.min(3, warmth), usedDay: -9, ...who })
+  s.contacts.push({ id: s.nextId++, warmth: Math.min(3, warmth), usedDay: -9, talks: 0, name: who.name, company: who.company, interest: who.interest, look: who.look })
   milestone(s, 'firstContact')
 }
 
 /** Slots a given day offers, after the job takes its share. */
-export const daySlots = (s: RunState) => DAY_SLOTS - (s.job && s.day >= s.job.startDay ? WORK_SLOTS : 0)
+export const daySlots = (s: RunState) => DAY_SLOTS + mod(s, 'daySlots') - (s.job && s.day >= s.job.startDay ? WORK_SLOTS : 0)
+export const nightSlots = (s: RunState) => NIGHT_SLOTS + mod(s, 'nightSlots')

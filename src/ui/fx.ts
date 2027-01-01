@@ -50,10 +50,10 @@ export const clearFx = () => set({ message: null, moment: null, pose: null, turn
 
 const POSES: Partial<Record<Action['type'], Omit<Pose, 'id'>>> = {
   gig: { item: 'box', place: 'street' }, viewApartments: { item: 'keys', place: 'street' }, browse: { item: 'laptop' }, apply: { item: 'laptop' }, applyBest: { item: 'laptop' }, prep: { item: 'laptop' }, finishDrill: { item: 'book' }, study: { item: 'book' }, chores: { item: 'broom', standing: true },
-  rest: { item: 'popcorn' }, message: { item: 'phone' }, recruiterCall: { item: 'phone' }, saveResume: { item: 'laptop' }, installRoutine: { item: 'laptop' }, work: { item: 'laptop' }, politics: { item: 'mug' }, mentor: { item: 'mug' }, rival: { item: 'folder' },
+  rest: { item: 'popcorn' }, message: { item: 'phone' }, recruiterCall: { item: 'phone' }, saveResume: { item: 'laptop' }, installRoutine: { item: 'laptop' }, post: { item: 'phone' }, findDates: { item: 'phone' }, askOut: { item: 'phone' }, date: { item: 'popcorn' }, hobby: { item: 'book' }, work: { item: 'laptop' }, politics: { item: 'mug' }, mentor: { item: 'mug' }, rival: { item: 'folder' },
 }
 const GIG_ITEM: Record<string, Item> = { boxes: 'box', courier: 'box', cafe: 'mug', tutor: 'book', temp: 'folder', catering: 'popcorn', costume: 'phone' }
-const SOUNDS: Partial<Record<Action['type'], Sound>> = { study: 'study', work: 'work', browse: 'page', apply: 'page', applyBest: 'page', prep: 'page', finishDrill: 'study', saveResume: 'page', rest: 'tap', chores: 'work', negotiate: 'tap', toggleRoutine: 'tap', pickBreak: 'good', chooseGoal: 'tap', politics: 'good' }
+const SOUNDS: Partial<Record<Action['type'], Sound>> = { study: 'study', work: 'work', browse: 'page', apply: 'page', applyBest: 'page', prep: 'page', finishDrill: 'study', saveResume: 'page', rest: 'tap', chores: 'work', negotiate: 'tap', toggleRoutine: 'tap', pickBreak: 'good', chooseGoal: 'tap', politics: 'good', buyGear: 'good', hobby: 'study', post: 'page', date: 'good', askOut: 'good', moveCouch: 'home' }
 
 export function react(a: Action, prev: RunState, s: RunState) {
   const level = (r: RunState) => Object.values(r.skills).reduce((x, y) => x + y, 0)

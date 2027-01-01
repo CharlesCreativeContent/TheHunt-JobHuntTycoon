@@ -20,8 +20,11 @@ export type ModKey =
   | 'rejectionMorale' | 'rejectionStudy' | 'lieSafe' | 'xp'
   | 'dayMorale' | 'stressWork' | 'standingDecay' | 'workOutput' | 'salary'
   | 'startPerf' | 'startStanding' | 'politics' | 'weekRest' | 'eveningSlots' | 'rivalPace' | 'promo' | 'teamCare' | 'teamWork' | 'parachute'
+  | 'daySlots' | 'nightSlots' | 'deepSafe' | 'secondTake' | 'inbound' | 'sponsor'
 export type Difficulty = 'gentle' | 'standard' | 'tough'
 export type Mods = Partial<Record<ModKey, number>>
+/** Things that multiply a result, as a share on top of 1. See engine/helpers.ts `multi`. */
+export type Multis = Partial<Record<'pay' | 'study' | 'charm' | 'rest' | 'work', number>>
 
 export interface Effect {
   cash?: number
@@ -98,6 +101,8 @@ export interface Contact {
   warmth: number
   usedDay: number
   look: number
+  /** Evenings you have written to them. Enough of those and they are a friend, with a couch. */
+  talks: number
 }
 
 /** A key of ROUTINES. */
@@ -230,7 +235,9 @@ export interface Career {
   hopOffer: string | null
 }
 
-export type Phase = 'drill' | 'break' | 'event' | 'morning' | 'day' | 'night' | 'interview' | 'networking' | 'negotiate' | 'story' | 'review' | 'movein' | 'ended'
+export interface Match { name: string; look: number; kind: string }
+
+export type Phase = 'drill' | 'break' | 'event' | 'morning' | 'day' | 'night' | 'interview' | 'networking' | 'negotiate' | 'story' | 'review' | 'movein' | 'stage' | 'ended'
 export type EndReason = 'time' | 'patience' | 'burnout' | 'laidoff' | 'executive' | 'quit'
 
 export interface RunState {
@@ -311,6 +318,16 @@ export interface RunState {
   /** Full days in a row, and whether today still counts as one. */
   streak: number
   fullDay: boolean
+  /** Who you moved in with for the second month, when it isn't the friend you started with. */
+  host: { name: string; look: number; interest: Interest } | null
+  /** Things bought in the store. */
+  gear: string[]
+  /** Sessions of each hobby. */
+  hobbies: Record<string, number>
+  online: { followers: number; posted: number }
+  /** People to ask out, and the one you did. `last` is when you last spent an evening together. */
+  matches: Match[]
+  partner: (Match & { bond: number; last: number }) | null
   /** Parts of the friend's story seen before this run, and during it. */
   story: { base: number; seen: number }
   negotiation: Negotiation | null
@@ -363,6 +380,14 @@ export type Action =
   | { type: 'takeHop' }
   | { type: 'recruiterCall' }
   | { type: 'upgradeHome' }
+  | { type: 'moveCouch'; contact: number | null }
+  | { type: 'buyGear'; id: string }
+  | { type: 'hobby'; id: string }
+  | { type: 'post'; style: 'advice' | 'story' | 'hot' }
+  | { type: 'findDates' }
+  | { type: 'askOut'; match: number }
+  | { type: 'date'; idea: number }
+  | { type: 'breakUp' }
   | { type: 'endRun' }
 
 export interface Meta {

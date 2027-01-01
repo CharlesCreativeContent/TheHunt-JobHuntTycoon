@@ -8,7 +8,7 @@ export const LESSONS: Lesson[] = [
   { id: 'focus', name: 'Learned how you learn', text: '+15% study progress', costs: [25, 50], mods: { study: 0.15 }, branch: 'mind' },
   { id: 'calm', name: 'It is only an interview', text: '+5 on every interview', costs: [20, 40, 75], mods: { interview: 5 }, needs: 'muscle', branch: 'mind' },
   { id: 'rejection', name: 'Thicker skin', text: 'Rejections cost 3 less morale', costs: [15, 30], mods: { rejectionMorale: -3 }, branch: 'mind' },
-  { id: 'sock', name: 'Emergency sock', text: '+$200 starting cash', costs: [15, 35, 60], mods: { startCash: 200 }, branch: 'hustle' },
+  { id: 'sock', name: 'Emergency sock', text: '+$600 starting cash', costs: [15, 35, 60], mods: { startCash: 600 }, branch: 'hustle' },
   { id: 'stamina', name: 'Real breakfast', text: '+10 maximum energy', costs: [20, 45, 75], mods: { energyMax: 10 }, branch: 'hustle' },
   { id: 'rates', name: 'Know your worth', text: 'Gigs pay $10 more', costs: [20, 45], mods: { gigPay: 10 }, needs: 'sock', branch: 'hustle' },
   { id: 'routine', name: 'Creature of habit', text: '+1 routine slot', costs: [35, 80], mods: { routineSlots: 1 }, needs: 'stamina', branch: 'hustle' },
@@ -84,6 +84,9 @@ export const BREAK = Object.fromEntries([...BREAKS, ...UPGRADES].map((b) => [b.i
 export const MILESTONES: Record<string, { name: string; xp: number; tickets: number }> = {
   firstApply: { name: 'Sent the first application', xp: 3, tickets: 1 },
   firstContact: { name: 'Made a contact', xp: 4, tickets: 1 },
+  firstGear: { name: 'Bought something powerful', xp: 3, tickets: 1 },
+  firstDate: { name: 'Went on a date', xp: 4, tickets: 1 },
+  secondMonth: { name: 'Earned a second month', xp: 10, tickets: 3 },
   firstRoutine: { name: 'Built a routine', xp: 4, tickets: 1 },
   firstInterview: { name: 'Got an interview', xp: 6, tickets: 2 },
   secondRound: { name: 'Reached a final round', xp: 8, tickets: 2 },

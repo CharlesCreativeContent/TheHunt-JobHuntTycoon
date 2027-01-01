@@ -37,7 +37,7 @@ function Main() {
   const { run } = game
   const soft = view === 'game' && (run?.phase === 'story' || run?.phase === 'event' || run?.phase === 'drill' || run?.phase === 'movein')
   // The last week on the couch, or the last weeks before the company loses patience.
-  const rush = view !== 'game' || !run || run.phase === 'ended' ? 0 : run.act === 1 ? Math.max(0, Math.min(1, (run.day - 22) / 7)) : run.career!.stress > 75 ? 0.6 : 0
+  const rush = view !== 'game' || !run || run.phase === 'ended' ? 0 : run.act === 1 ? Math.max(0, Math.min(1, (run.day - 50) / 9)) : run.career!.stress > 75 ? 0.6 : 0
   useEffect(() => setFeel(soft, rush), [soft, rush])
   if (!game.ready) return <div className="loading" />
   if (game.elsewhere) return (

@@ -1,5 +1,5 @@
 import { FRIEND } from '../../content'
-import { FRIEND_LOOK, Seated, Sleeping, Standing } from './Person'
+import { FRIEND_LOOK, lookFrom, Seated, Sleeping, Standing } from './Person'
 import { Box, Frame, Lamp, Notes, Plant, Rug, Sofa, SofaArms, Window } from './parts'
 import type { SceneProps, View } from './Scene'
 
@@ -20,7 +20,7 @@ const High = ({ top, accent }: { top: number; accent: string }) => top > -46 ? n
 export function Home(p: SceneProps & { view: View }) {
   const { theme, view: v, time, weather } = p
   const night = time === 'night'
-  const f = FRIEND[p.friend ?? 'sam']
+  const f = p.host ? { ...FRIEND.sam, id: '', rug: p.host.rug, couch: p.host.couch } : FRIEND[p.friend ?? 'sam']
   const face = p.mood ?? 'calm'
   const couch = p.place === 'couch'
   const stripes = Math.ceil(v.w / 40) + 2
@@ -68,7 +68,7 @@ export function Home(p: SceneProps & { view: View }) {
       {sofa && <Sofa x={sofa.x} y={228} w={sofa.w} color={sofa.color} />}
       {couch && !alone && !p.asleep && (() => {
         const mood = p.friendFace ?? 'calm'
-        return <g transform="translate(150 184)"><Seated look={FRIEND_LOOK[f.id]} face={mood} item={mood === 'angry' || mood === 'skeptical' ? 'crossed' : night ? 'popcorn' : 'mug'} /></g>
+        return <g transform="translate(150 184)"><Seated look={p.host ? lookFrom(p.host.look) : FRIEND_LOOK[f.id]} face={mood} item={mood === 'angry' || mood === 'skeptical' ? 'crossed' : night ? 'popcorn' : 'mug'} /></g>
       })()}
       {p.asleep ? <g transform={`translate(${sofa ? sofa.x + 8 : 100} ${sofa ? 186 : 188})`}><Sleeping look={p.look} w={sofa ? sofa.w - 12 : 200} /></g>
         : !p.standing && <g transform={`translate(${seat} 184)`}><Seated look={p.look} face={face} item={p.item} /></g>}

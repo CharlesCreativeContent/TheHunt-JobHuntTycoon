@@ -1,14 +1,14 @@
-import { BREAK, FRIEND, LESSONS, MILESTONES, ROUTINES, SHIFT } from '../content'
+import { BOND, BREAK, DEVOTED, FAME, FRIEND, GEAR_BY_ID, HOBBY, HOBBY_LEVELS, HOSTS, INTERESTS, LESSONS, PARTNER, MILESTONES, ROUTINES, SHIFT } from '../content'
 import { PATHS } from '../content/skills'
 import { ITEM } from '../economy/catalog'
 import { DRAFT } from './ai'
-import type { Effect, Meta, ModKey, Mods, RunState, SkillId } from './types'
+import type { Effect, Meta, ModKey, Mods, Multis, RunState, SkillId } from './types'
 
-export const SAVE_VERSION = 4
-export const ACT1_DAYS = 30
-export const DAY_SLOTS = 3
-export const NIGHT_SLOTS = 2
-export const WORK_SLOTS = 2 // day slots a job takes in Act 1
+export const SAVE_VERSION = 5
+export const ACT1_DAYS = 60
+export const DAY_SLOTS = 4
+export const NIGHT_SLOTS = 4
+export const WORK_SLOTS = 1 // day slots a job takes in Act 1
 export const MAX_SKILL = 10
 export const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, n))
 
@@ -27,24 +27,63 @@ export const routinePower = (s: RunState, id: string) => (mastered(s, id) ? 1.5 
 /** Counts something done by hand. */
 export const tally = (s: RunState, k: string) => { s.done[k] = (s.done[k] ?? 0) + 1 }
 
-/** Total of one modifier across lessons, friend, upgrades, routines, and the room. */
+export const hobbyLevel = (s: RunState, id: string) => HOBBY_LEVELS.filter((n) => (s.hobbies[id] ?? 0) >= n).length
+/** Index into FAME. */
+export const fameOf = (s: RunState) => FAME.findLastIndex((f) => s.online.followers >= f.at)
+/** How far along a couple is: 1 to 3. */
+export const stageOf = (bond: number) => BOND.filter((b) => bond >= b.at).length
+/** Things from the store that work in this part of the game. */
+const gear = (s: RunState) => s.gear.map((id) => GEAR_BY_ID[id]).filter((g) => g && (!g.act || g.act === s.act))
+export const hostMods = (s: RunState): Mods => (s.host ? (HOSTS[INTERESTS[s.host.interest]?.kind] ?? HOSTS.living).mods : FRIEND[s.friend]?.mods ?? {})
+
+/** Mods from the store, hobbies, followers, and a partner. */
+function lifeMod(s: RunState, k: ModKey) {
+  let t = FAME[fameOf(s)].mods?.[k] ?? 0
+  for (const g of gear(s)) t += g.mods?.[k] ?? 0
+  for (const id in s.hobbies) {
+    const level = hobbyLevel(s, id)
+    if (level >= 3) t += HOBBY[id].three.mods[k] ?? 0
+    if (level >= 5) t += HOBBY[id].five.mods[k] ?? 0
+  }
+  const stage = s.partner ? stageOf(s.partner.bond) : 0
+  if (stage >= 2) t += PARTNER[s.partner!.kind].power.mods[k] ?? 0
+  if (stage >= 3) t += DEVOTED.mods[k] ?? 0
+  return t
+}
+
+/** A multiplier. What one source gives adds up, and the sources multiply each other. */
+export const multi = Object.assign((s: RunState, k: keyof Multis) => multi.sources(s).reduce((t, x) => t * (1 + x.of(k)), 1), {
+  sources: (s: RunState): { label: string; of: (k: keyof Multis) => number }[] => [
+    { label: 'Store', of: (k) => gear(s).reduce((t, g) => t + (g.multi?.[k] ?? 0), 0) },
+    { label: 'Hobbies', of: (k) => Object.keys(s.hobbies).reduce((t, id) => t + (HOBBY[id].multi[k] ?? 0) * hobbyLevel(s, id), 0) },
+    { label: 'Followers', of: (k) => FAME[fameOf(s)].multi[k] ?? 0 },
+    { label: s.partner?.name ?? 'Partner', of: (k) => (s.partner ? (PARTNER[s.partner.kind].multi[k] ?? 0) * stageOf(s.partner.bond) : 0) },
+  ],
+})
+
+/** Total of one modifier across lessons, whoever's couch it is, upgrades, routines, the room, and the rest of your life. */
 export const mod = (s: RunState, k: ModKey) =>
-  (s.mods[k] ?? 0) + (FRIEND[s.friend]?.mods[k] ?? 0) + s.breaks.reduce((t, b) => t + (BREAK[b]?.mods[k] ?? 0), 0)
+  (s.mods[k] ?? 0) + (hostMods(s)[k] ?? 0) + s.breaks.reduce((t, b) => t + (BREAK[b]?.mods[k] ?? 0), 0)
   + s.routines.active.reduce((t, id) => t + (ROUTINES[id]?.act === s.act ? (ROUTINES[id].mods?.[k] ?? 0) * routinePower(s, id) : 0), 0)
   + ((s.room && ITEM[s.room]?.mods?.[k]) || 0)
+  + lifeMod(s, k)
 
 export const maxEnergy = (s: RunState) => 100 + mod(s, 'energyMax')
 export const routineSlots = (s: RunState) => 2 + mod(s, 'routineSlots')
 export const hasRoutine = (s: RunState, id: RunState['routines']['active'][number]) => s.routines.active.includes(id)
 export const applyBatch = (s: RunState) => 2 + mod(s, 'applyBatch') + (s.drafting ? DRAFT.batch : 0)
-export const gigPay = (s: RunState) => 38 + mod(s, 'gigPay')
+export const gigPay = (s: RunState) => 32 + mod(s, 'gigPay')
 export const gigEnergy = (s: RunState) => 23 + mod(s, 'gigEnergy')
 /** What one odd job pays and costs today. */
 export function shiftTerms(s: RunState, id: string) {
   const t = SHIFT[id]
   const tip = t.tips && t.tips.weather === weatherOn(s) ? t.tips.cash : 0
-  return { pay: Math.round(gigPay(s) * t.pay) + tip, tip, energy: Math.max(4, gigEnergy(s) + t.energy) }
+  return { pay: Math.round(gigPay(s) * t.pay * multi(s, 'pay')) + tip, tip, energy: Math.max(4, gigEnergy(s) + t.energy) }
 }
+/** What a day at the job pays. */
+export const dayPay = (s: RunState, listing = s.job?.listing) => Math.round((listing?.pay ?? 0) * multi(s, 'pay'))
+/** What an evening off gives back: energy on the couch, stress on the climb. */
+export const restGain = (s: RunState) => Math.round((s.act === 1 ? 24 : 17) * multi(s, 'rest'))
 export const foodCost = (s: RunState) => Math.max(0, Math.round(12 + mod(s, 'food')))
 export const mainSkill = (s: RunState): SkillId => PATHS[s.path].skills[0]
 
@@ -63,7 +102,7 @@ export function milestone(s: RunState, id: keyof typeof MILESTONES & string) {
 }
 
 /** Study points needed to go from `level` to the next one. */
-export const studyNeed = (level: number) => 1 + Math.floor(level / 2)
+export const studyNeed = (level: number) => 1 + Math.floor(level * 0.8)
 /** Adds study points and returns the number of levels gained. */
 export function addStudy(s: RunState, skill: SkillId, points: number): number {
   let gained = 0

@@ -1,6 +1,6 @@
 # The Hunt: Job Hunt Tycoon
 
-You have been laid off and lost your apartment. A friend lends you a couch for 30 days. Find a job, find a home, then climb from entry level to executive.
+You have been laid off and lost your apartment. A friend lends you a couch for 30 days, and for 30 more if you earn them. Find a job, find a home, then climb from entry level to executive.
 
 A browser game built to be wrapped for iOS and Android. It runs offline and needs no server.
 
@@ -22,7 +22,9 @@ npm run dev
 
 ## How it plays
 
-- **Day and night.** Three slots by day, two by night. Act 2 turns days into weeks. Every morning brings an upgrade to choose, and every evening an encounter.
+- **Day and night.** Four slots by day and four by night. A job takes one of them. Act 2 turns days into weeks. Every morning brings an upgrade to choose, and every evening an encounter.
+- **Two months.** After day 30 you stay if your friend still has the patience, or move in with a contact you wrote to on three evenings. Each host has their own perk.
+- **Multipliers.** The store, three hobbies, followers on Thrilled, and a partner all multiply pay, study, charm, rest, and work, and each other. They also unlock extra slots and special powers.
 - **Bottleneck to automation.** Do a chore by hand often enough and it can become a routine, in both acts. Routine slots are limited, routines change only at night, and one that runs for six days or weeks gets half as strong again.
 - **Run, fail, learn.** The first run is rarely enough. Experience buys permanent Life Lessons for the next couch, and each friend has a three-part story that ends in a lasting perk.
 - **The climb.** Projects, a rival at every level, quarterly goals, a team whose morale helps or hurts you, and layoffs you can see coming.
@@ -50,7 +52,7 @@ Reaching executive opens the AI job market. It is a flag on the run (`ai`), chos
 - **Bot interviews:** the first round. A label hints at the style the bot likes, and one update changes it.
 - **At work:** AI rivals, riskier layoffs, and standing that fades faster.
 
-Bots play it with `playPlus` in `tests/bots.ts`, from the save of someone who has just won. Experts find a home on 22 to 36% of first tries, against 50 to 62% for a classic run from the same save. Typical players manage about 3%, against about 20%. Everyone wins within 12 tries.
+Bots play it with `playPlus` in `tests/bots.ts`, from the save of someone who has just won. Experts find a home on about 4 in 10 first tries, against nearly every time in a classic run from the same save. Typical players rarely do on the first try. Everyone wins within 12 tries.
 
 ### Daily couch and twists
 
@@ -63,6 +65,8 @@ The main dials are:
 - `DEPOSIT` in `engine/act1.ts`: what a first home costs
 - `BAR`, `PILE`, `PLAY_POINTS`, `PREP_POINTS`, and `PRACTICE` in `engine/hiring.ts`: replies and interviews
 - `BIG_DAYS` in `engine/act1.ts` and `content/upgrades.ts`: which mornings bring a big upgrade, and what the everyday ones give
+- `STAGE_DAY`, `STAY_PATIENCE`, and `FRIEND_TALKS` in `engine/life.ts`: what a second month takes
+- `GEAR`, `HOBBIES`, `FAME`, `POSTS`, `PARTNERS`, and `HOSTS` in `content/life.ts`: every multiplier and power. `multi` in `engine/helpers.ts` adds them up
 - `ROUTINES` in `content/routines.ts` and `engine/routines.ts`: what runs by itself, and how it unlocks
 - `TEAM` in `engine/act2.ts`: what high and low team morale do
 - `SHIFTS` in `content/shifts.ts`: what each gig pays and gives
@@ -75,7 +79,7 @@ Rooms bought with Golden Tickets give a small bonus (`mods` in `economy/catalog.
 
 The targets below are for Standard.
 
-Run `npm run balance` after changing one. Expert bots should win about 12 to 18% of first runs and find their first home around run 3 to 5. They should lose Act 2 in about 10 to 25% of attempts.
+Run `npm run balance` after changing one. A typical bot should find a home on about 5 to 15% of first runs, and around run 3 to 5 on average. An expert bot, which plans everything and plays the mini-games almost perfectly, should manage it nearly every time. Both should lose some of their Act 2 attempts, about 5 to 20%.
 
 ### Changing what is saved
 

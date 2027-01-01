@@ -4,18 +4,20 @@ import { offerBreaks, takeBreak } from './upgrades'
 import { beginDay, COST, finish, nextDay, reduceAct1, spend, studyPoints } from './act1'
 import * as A2 from './act2'
 import { makeDrill } from './drills'
-import { addStudy, applyEffect, clamp, maxEnergy, NIGHT_SLOTS, studyNeed, tally, toast } from './helpers'
+import { addStudy, applyEffect, clamp, maxEnergy, mod, restGain, studyNeed, tally, toast } from './helpers'
 import { endRun, progressChallenge } from './outcome'
 import { rand } from './rng'
 import { countGoal } from './rivals'
+import { reduceLife } from './life'
+import { nightSlots } from './run'
 import { reduceWork } from './work'
 import type { Action, RunState, SkillId } from './types'
 
 /** Days on which a friend's story can move forward, once you are home. */
-const STORY_DAYS = [4, 14]
+const STORY_DAYS = [4, 16, 27]
 export function storyReady(s: RunState) {
   const due = STORY_DAYS.filter((d) => s.day >= d).length
-  return s.act === 1 && s.patience >= 30 && s.story.seen < due && !!FRIEND_STORIES[s.friend].parts[s.story.base + s.story.seen]
+  return s.act === 1 && !s.host && s.patience >= 30 && s.story.seen < due && !!FRIEND_STORIES[s.friend].parts[s.story.base + s.story.seen]
 }
 export const storyPart = (s: RunState) => FRIEND_STORIES[s.friend].parts[s.story.base + s.story.seen]
 
@@ -78,7 +80,7 @@ export function reduce(prev: RunState, a: Action): RunState {
     case 'goHome':
       if (!day) return prev
       s.fullDay = s.slots <= 0
-      s.slots = act1 ? NIGHT_SLOTS : A2.eveningSlots(s)
+      s.slots = act1 ? nightSlots(s) : A2.eveningSlots(s)
       passOffer(s)
       // Every evening starts with something: a friend's story when one is due, or else an event.
       if (storyReady(s)) s.phase = 'story'
@@ -125,26 +127,28 @@ export function reduce(prev: RunState, a: Action): RunState {
       const { skill } = s.drill
       s.drill = null
       s.phase = 'night'
-      study(s, skill, a.right ? DEEP.right : DEEP.wrong)
+      study(s, skill, a.right || mod(s, 'deepSafe') ? DEEP.right : DEEP.wrong)
       return s
     }
-    case 'rest':
+    case 'rest': {
       if (!night || !spend(s, 0)) return finish(prev, s)
+      const gain = restGain(s)
       if (c) {
-        c.stress = clamp(c.stress - 17)
+        c.stress = clamp(c.stress - gain)
         tally(s, 'unwind')
-        toast(s, 'You closed the laptop and nothing exploded. Stress -17.', 'good')
+        toast(s, `You closed the laptop and nothing exploded. Stress -${gain}.`, 'good')
       } else {
-        s.energy = clamp(s.energy + COST.rest, 0, maxEnergy(s))
+        s.energy = clamp(s.energy + gain, 0, maxEnergy(s))
         s.morale = clamp(s.morale + 7)
         tally(s, 'rest')
         toast(s, 'An old movie and a borrowed blanket. Better.', 'good')
       }
       return s
+    }
     case 'endRun':
       if (s.phase === 'ended') return prev
       endRun(s, 'quit')
       return s
   }
-  return reduceAct1(prev, s, a) ?? reduceWork(prev, s, a) ?? prev
+  return reduceAct1(prev, s, a) ?? reduceWork(prev, s, a) ?? reduceLife(prev, s, a) ?? prev
 }
