@@ -1,16 +1,49 @@
-import { ROUTINES } from '../../content'
+import { pathSkills, ROUTINES, SHIFT, SKILLS } from '../../content'
 import * as E from '../../engine'
 import type { AutomationId, RunState } from '../../engine'
 import { ActionCard, money } from '../bits'
+import { Icon } from '../Icon'
 import { dispatch } from '../store'
 import { SkillList } from './You'
 
 const GOALS: Record<E.ChallengeGoal, string> = { apply: 'applications', study: 'study sessions', chat: 'new contacts', gig: 'gigs', interviewWin: 'interview passed' }
 
+const WEATHER = { clear: 'sunny', cloud: 'cloudy', rain: 'rainy' } as const
+/** What a shift gives besides money. */
+function perkOf(s: RunState, id: string) {
+  const x = SHIFT[id]
+  const list = [
+    x.study && `teaches ${SKILLS[x.study.skill === 'main' ? pathSkills(s.path)[0] : x.study.skill].name}`,
+    x.meet && `${Math.round(x.meet * 100)}% chance to meet someone`, x.rep && 'a good name at a company hiring now',
+    x.morale && `morale ${x.morale > 0 ? '+' : ''}${x.morale}`,
+  ].filter(Boolean)
+  const tip = E.shiftTerms(s, id).tip
+  if (tip) list.push(`${WEATHER[E.weatherOn(s)]} day tips`)
+  const text = list.join(', ')
+  return text ? text[0].toUpperCase() + text.slice(1) : 'Just the money'
+}
+function Shifts({ run: s }: { run: RunState }) {
+  if (!s.shifts.length) return null
+  return (
+    <section data-coach="gig" className="shifts">
+      <h2>Gigs today <small>1 slot each</small></h2>
+      {s.shifts.map((id) => {
+        const t = E.shiftTerms(s, id)
+        return (
+          <button key={id} className={`shift${s.slots <= 0 || s.energy < t.energy ? ' dim' : ''}`} onClick={() => dispatch({ type: 'gig', shift: id })}>
+            <span className="action-icon"><Icon name={SHIFT[id].icon} size={24} /></span><span className="shift-body"><b>{SHIFT[id].name}</b><span>{perkOf(s, id)}</span></span><span className="shift-pay"><b>{money(t.pay)}</b><small>{t.energy} energy</small></span>
+          </button>
+        )
+      })}
+    </section>
+  )
+}
+
 export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume' | 'people' | 'you') => void }) {
   const day = s.phase !== 'night'
   const out = s.slots <= 0
   const interview = s.apps.find((a) => E.interviewOpen(s, a))
+  const ahead = !s.job && s.apps.find((a) => a.status === 'interview' && !a.prep)
   const ch = s.challenge
   const routines = (Object.keys(ROUTINES) as AutomationId[]).filter((id) => !s.routines.owned.includes(id) && E.routineUnlocked(s, id))
   const wait = s.networkingDay - s.day
@@ -30,7 +63,6 @@ export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume'
           {interview && !s.job && <ActionCard hot icon="chat" title="Go to your interview" text={`${interview.listing.title}, ${interview.round === 1 ? 'first round' : 'final round'}`} cost="1 slot, 10 energy" dim={out} onClick={() => go('jobs')} />}
           {!s.job && <ActionCard icon="search" title="Search the board" text="Find new listings" cost={`1 slot, ${E.COST.browse} energy`} dim={out} onClick={() => dispatch({ type: 'browse' })} />}
           {!s.job && <ActionCard icon="send" title="Apply to jobs" text={s.applyCredit ? `${s.applyCredit} more this slot` : `${s.listings.length} listings, ${E.applyBatch(s)} per slot`} cost={s.applyCredit ? 'Free' : `1 slot, ${E.COST.apply} energy`} dim={!s.applyCredit && out} onClick={() => go('jobs')} />}
-          <ActionCard coach="gig" icon="box" title="Work a gig" text={`Earn ${money(E.gigPay(s))} today`} cost={`1 slot, ${E.gigEnergy(s)} energy`} dim={out || s.energy < E.gigEnergy(s)} onClick={() => dispatch({ type: 'gig' })} />
           {wait === 0 ? <ActionCard icon="people" title="Networking event" text="Today only. Meet four people." cost={`1 slot, ${E.COST.network} energy, $${E.COST.networkCash}`} dim={out} onClick={() => dispatch({ type: 'network' })} />
             : <ActionCard icon="people" title="Networking event" text={wait > 0 ? `Next one in ${wait} day${wait > 1 ? 's' : ''}` : 'Date to be announced'} dim onClick={() => {}} />}
           <ActionCard icon="key" title="View apartments" text={s.apartments.length ? 'See three different places' : 'See what a deposit costs'} cost={`1 slot, ${E.COST.view} energy`} dim={out} onClick={() => dispatch({ type: 'viewApartments' })} />
@@ -38,6 +70,7 @@ export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume'
       ) : (
         <>
           <div className="actions">
+            {ahead && <ActionCard hot icon="search" title={`Prepare for ${E.companyName(ahead.listing.company)}`} text="Learn how they interview" cost={`1 slot, ${E.COST.prep} energy`} dim={out} onClick={() => dispatch({ type: 'prep', listing: ahead.listing.id })} />}
             <ActionCard icon="moon" title="Rest" text="Energy +24, morale +7" cost="1 slot" dim={out} onClick={() => dispatch({ type: 'rest' })} />
             <ActionCard coach="chores" icon="broom" title="Do chores" text="Patience +15" cost={`1 slot, ${E.COST.chores} energy`} dim={out} onClick={() => dispatch({ type: 'chores' })} />
             <ActionCard icon="doc" title="Edit your resume" text={`${s.bullets.length} of 4 lines used`} cost={`1 slot, ${E.COST.resume} energy`} dim={out} onClick={() => go('resume')} />
@@ -47,6 +80,7 @@ export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume'
           <SkillList run={s} study />
         </>
       )}
+      {day && <Shifts run={s} />}
       {s.job && <section className="card"><h2>Your job</h2><p>{s.job.listing.title} at {E.companyName(s.job.listing.company)}. {money(s.job.listing.pay)} a day, paid every four days. Work fills two day slots.</p></section>}
       {s.apartments.length > 0 && (
         <section>

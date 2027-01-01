@@ -41,7 +41,7 @@ async function open(size: { width: number; height: number }, saves: Record<strin
     const hidden = await page.evaluate(() => {
       const m = document.querySelector('.message')?.getBoundingClientRect()
       if (!m) return []
-      return [...document.querySelectorAll('button:not(.message button), .scene [data-face]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left < m.right - 1 && r.right > m.left + 1 && r.top < m.bottom - 1 && r.bottom > m.top + 1 }).map((e) => e.textContent || 'a face')
+      return [...document.querySelectorAll('button:not(.message button), .scene [data-face]')].filter((e) => { const r = e.getBoundingClientRect(); const clip = e.closest('.panel')?.getBoundingClientRect().top ?? 0; return r.width > 0 && r.bottom > clip + 4 && m.bottom > clip + 1 && r.left < m.right - 1 && r.right > m.left + 1 && r.top < m.bottom - 1 && r.bottom > m.top + 1 }).map((e) => e.textContent || 'a face')
     })
     if (hidden.length) problems.push(`${name} at ${size.width}px: a message covers ${hidden.join(', ')}`)
     await page.screenshot({ path: `${OUT}/${name}-${size.width}.png` })
@@ -88,7 +88,13 @@ async function firstRun() {
   await click(/Head home/)
   await page.getByText(/Study a career skill first/).waitFor()
   await shot('night')
+  await page.getByText('Deep', { exact: true }).click()
   await page.getByRole('button', { name: /^Study Design/ }).click()
+  await shot('drill')
+  const drill = (await save('run')).drill.round as E.QuizRound
+  await page.locator('dialog .choices button').nth(drill.answer).click()
+  await shot('drill-right')
+  await click('Done')
   await click(/^Resume/)
   await page.locator('.lines button:not([aria-pressed=true])').first().click()
   await shot('resume')
@@ -112,7 +118,7 @@ async function offline() {
   await new Promise<void>((done) => { own.httpServer.close(() => done()); (own.httpServer as unknown as { closeAllConnections(): void }).closeAllConnections() })
   await page.reload()
   await click(/Continue: day 9/)
-  await click(/Work a gig/)
+  await page.locator('.shift').first().click()
   problems.splice(count) // The browser logs the failed request that the service worker then covers.
   await ctx.close()
 }
@@ -257,6 +263,35 @@ async function climb() {
   await ctx.close()
 }
 
+/** Gigs, sending a batch, and preparing for an interview. */
+async function newChoices() {
+  const s = base()
+  s.shifts = ['dogs', 'catering', 'temp']
+  const app = E.sendApplication(s, { ...s.listings[0], id: 900, company: 'crumbly' })
+  Object.assign(app, { status: 'interview', day: 11, willReply: true })
+  for (let i = 0; i < 4; i++) s.listings.push(E.makeListing(s))
+  const { page, click, shot, save, ctx } = await open(PHONE, { run: s })
+  await click(/Continue/)
+  await page.locator('.shifts').scrollIntoViewIfNeeded()
+  await shot('gigs')
+  await click(/Serve at an office party/)
+  assert.equal((await save('run')).shifts.length, 2)
+  await click(/^Jobs/)
+  await page.locator('.listing:not(.live) summary').first().click()
+  await shot('why')
+  await click(/Send the best/)
+  assert.equal((await save('run')).apps.length, 3)
+  await click(/Head home/)
+  await shot('prepare')
+  await click(/Prepare for Crumbly/)
+  await click(/^Jobs/)
+  await shot('prepared')
+  await click('Go to sleep')
+  // An ordinary night leads straight into the next day, or to a report if there is news.
+  assert.ok(['day', 'event', 'morning'].includes((await save('run')).phase))
+  await ctx.close()
+}
+
 async function friendsAndReviews() {
   // An evening with a friend.
   const s = base()
@@ -342,7 +377,7 @@ async function savesAndRecovery() {
   await d.shot('restored')
   await d.click('Got it')
   await d.click(/Continue/)
-  await d.click(/Work a gig/)
+  await d.page.locator('.shift').first().click()
   assert.ok((await d.save('run')).cash > 777)
   // A second tab takes over, and the first one stops saving.
   const two = await d.ctx.newPage()
@@ -385,7 +420,7 @@ async function otherSizes() {
   }
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, friendsAndReviews, savesAndRecovery, otherSizes }
+const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, otherSizes }
 // Name some scenarios to run only those: npm run e2e -- climb firstRun
 const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
 const results = await Promise.allSettled(chosen.map((k) => SCENARIOS[k]()))

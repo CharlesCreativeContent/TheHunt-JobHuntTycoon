@@ -1,6 +1,6 @@
 import { GROUP, BLURBS, BULLET, COMPANIES, COMPANY, INTERVIEWERS, MOODS, NAMES, PATHS, QUESTIONS, QUIZ, SKILLS, STORIES } from '../content'
 import { changeRep, clamp, milestone, mod } from './helpers'
-import { int, pick, roll, sample, shuffle, type HasRng } from './rng'
+import { int, pick, roll, sample, shuffle } from './rng'
 import type { Application, GameKind, InterviewState, Listing, MiniGame, PathId, RunState, Style } from './types'
 
 export function makeListing(s: RunState, company?: string, referral = false): Listing {
@@ -40,6 +40,11 @@ export function resumeMatch(s: Pick<RunState, 'bullets' | 'tone' | 'skills'>, l:
   return { score, reqs, trait, tone }
 }
 
+/** Points a typical company wants to hear in an interview. */
+const BAR = 86
+/** What everyone else's applications take off your chance of a reply. */
+const PILE = 0.32
+
 /** One reason behind a number the player sees. `tip` says how to improve it. */
 export interface Part { label: string; value: number; tip?: string }
 
@@ -50,7 +55,7 @@ export function replyParts(s: RunState, l: Listing, match: number): Part[] {
     { label: 'Reputation there', value: (s.rep[l.company] ?? 0) * 0.004, tip: 'It grows when you meet their people and show up on time.' },
     { label: 'Referral', value: l.referral ? 0.3 : 0 },
     { label: 'Perks', value: mod(s, 'reply') },
-    { label: 'The pile of other applicants', value: -0.04 - s.heat * 0.03 },
+    { label: 'The pile of other applicants', value: -PILE - s.heat * 0.03 },
   ].filter((p) => p.value !== 0)
 }
 export function replyChance(s: RunState, l: Listing, match: number, auto = false) {
@@ -76,11 +81,25 @@ export function sendApplication(s: RunState, l: Listing, auto = false): Applicat
   return app
 }
 
-export function makeGame(s: HasRng, kind: GameKind, path: PathId, rounds = 3): MiniGame {
+/** Draws from a pool without repeating anything this run, until the pool runs out. */
+function draw<T>(s: RunState, name: string, pool: readonly T[], n: number): T[] {
+  const unseen = () => pool.map((_, i) => i).filter((i) => !s.asked.includes(`${name}${i}`))
+  let from = unseen()
+  if (from.length < n) {
+    s.asked = s.asked.filter((k) => !k.startsWith(name))
+    const left = from
+    from = [...left, ...sample(s, unseen().filter((i) => !left.includes(i)), n - left.length)]
+  }
+  const got = sample(s, from, n)
+  s.asked.push(...got.map((i) => `${name}${i}`))
+  return got.map((i) => pool[i])
+}
+
+export function makeGame(s: RunState, kind: GameKind, path: PathId, rounds = 3): MiniGame {
   if (kind === 'room') {
     return {
       kind,
-      rounds: sample(s, QUESTIONS, rounds).map(({ q, a }) => {
+      rounds: draw(s, 'room', QUESTIONS, rounds).map(({ q, a }) => {
         const mood = pick(s, Object.keys(MOODS))
         const m = MOODS[mood]
         const wrong = pick(s, (Object.keys(a) as Style[]).filter((x) => x !== m.best && x !== m.ok))
@@ -91,7 +110,7 @@ export function makeGame(s: HasRng, kind: GameKind, path: PathId, rounds = 3): M
   if (kind === 'group') {
     return {
       kind,
-      rounds: sample(s, GROUP, 4).map((g) => ({
+      rounds: draw(s, 'group', GROUP, 4).map((g) => ({
         speaker: pick(s, NAMES), look: int(s, 0, 999), line: g.line, why: g.why,
         replies: shuffle(s, [{ text: g.best, value: 1 }, { text: g.ok, value: 0.5 }, { text: g.bad, value: 0 }]),
       })),
@@ -100,7 +119,7 @@ export function makeGame(s: HasRng, kind: GameKind, path: PathId, rounds = 3): M
   if (kind === 'star') {
     return {
       kind,
-      rounds: sample(s, STORIES, 2).map((x) => ({
+      rounds: draw(s, 'star', STORIES, 2).map((x) => ({
         prompt: x.prompt,
         cards: shuffle(s, (['S', 'T', 'A', 'R', 'X'] as const).map((part) => ({ part, text: x[part] }))),
       })),
@@ -108,7 +127,7 @@ export function makeGame(s: HasRng, kind: GameKind, path: PathId, rounds = 3): M
   }
   return {
     kind,
-    rounds: sample(s, QUIZ[path], rounds).map((r) => {
+    rounds: draw(s, 'skill', QUIZ[path], rounds).map((r) => {
       const options = shuffle(s, r.options)
       return { ...r, options, answer: options.indexOf(r.options[r.answer]) }
     }),
@@ -119,9 +138,12 @@ export const scoreReply = (mood: string, style: Style) => (MOODS[mood].best === 
 /** Share of the four STAR positions filled with the right card. */
 export const scoreStar = (order: string[]) => ['S', 'T', 'A', 'R'].filter((p, i) => order[i] === p).length / 4
 
-export function makeInterview(s: RunState, target: InterviewState['target'], company: string, title: string, kind: GameKind): InterviewState {
-  return { target, company, title, interviewer: pick(s, INTERVIEWERS), game: makeGame(s, kind, s.path) }
+export function makeInterview(s: RunState, target: InterviewState['target'], company: string, title: string, kind: GameKind, game?: MiniGame): InterviewState {
+  return { target, company, title, interviewer: pick(s, INTERVIEWERS), game: game ?? makeGame(s, kind, s.path) }
 }
+
+/** First rounds read the room. Finals ask for a story or test the work. */
+export const pickKind = (s: RunState, app: Application): GameKind => (app.round === 1 ? 'room' : roll(s, 0.5) ? 'star' : 'skill')
 
 /** Everything that decides a job interview besides how well you played it. */
 export function interviewEdge(s: RunState, app: Application) {
@@ -132,12 +154,18 @@ export function interviewEdge(s: RunState, app: Application) {
     { label: 'Morale', value: Math.round(s.morale / 12), tip: 'Rest the night before. Worth up to 8.' },
     { label: 'People skill', value: Math.min(8, s.skills.talk), tip: 'One point a level, up to 8.' },
     { label: 'Reputation there', value: Math.round((s.rep[l.company] ?? 0) / 4), tip: 'It grows when you meet their people and do well in their interviews.' },
+    { label: 'Interview practice', value: Math.min(PRACTICE.max, s.practice * PRACTICE.each), tip: 'Every interview makes the next one easier, even a bad one.' },
+    { label: 'You did your homework', value: app.prep ? PREP_POINTS : 0 },
+    { label: 'Strong first round', value: app.lift ?? 0 },
     { label: 'Perks', value: mod(s, 'interview') },
     { label: 'Referral', value: l.referral ? 5 : 0 },
   ].filter((p) => p.value !== 0)
-  return { parts, total: parts.reduce((t, p) => t + p.value, 0), need: 80 + (app.round === 2 ? 3 : 0) + COMPANY[l.company].tough + s.heat * 3 }
+  return { parts, total: parts.reduce((t, p) => t + p.value, 0), need: BAR + (app.round === 2 ? 6 : -3) + COMPANY[l.company].tough + s.heat * 3 }
 }
-export const PLAY_POINTS = 45
+export const PLAY_POINTS = 42
+export const PREP_POINTS = 5
+/** What each interview you have sat through this run is worth in the next one. */
+export const PRACTICE = { each: 3, max: 15 }
 
 /** First rounds can be taken at once. Final rounds need a night in between. */
 export const interviewOpen = (s: RunState, app: Application) =>

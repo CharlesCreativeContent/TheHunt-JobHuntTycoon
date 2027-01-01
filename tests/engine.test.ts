@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { BULLETS, EVENTS, LESSONS, MOODS, PATHS, pathSkills, QUESTIONS } from '../src/content'
+import { BULLETS, EVENTS, LESSONS, MOODS, PATHS, pathSkills, QUESTIONS, SHIFTS } from '../src/content'
+import { makeDrill } from '../src/engine/drills'
 import fixture from './fixtures/save-v1.json'
 import fixture2 from './fixtures/save-v2.json'
 import * as E from '../src/engine'
@@ -80,10 +81,15 @@ describe('interviews and offers', () => {
     const l = s.listings[0]
     l.company = 'crumbly'
     s.skills.code = s.skills.data = s.skills.systems = s.skills.talk = 6
+    s.practice = round - 1
     const app = E.sendApplication(s, l)
-    Object.assign(app, { status: 'interview', round, day: s.day + 1, lies: 0 })
+    Object.assign(app, { status: 'interview', round, day: s.day + 1, lies: 0, lift: round === 2 ? 8 : 0 })
     return run({ type: 'startInterview', listing: l.id }, { type: 'finishInterview', score })(s)
   }
+  test('someone skilled and sharp can pass their very first interview without any help', () => {
+    const s = withInterview(1, 1)
+    expect([s.practice, s.apps[0].round]).toEqual([1, 2])
+  })
   test('a strong first round leads to a final, and a strong final to an offer', () => {
     expect(withInterview(1, 1).apps[0]).toMatchObject({ status: 'interview', round: 2 })
     expect(withInterview(1, 2).apps[0].status).toBe('offer')
@@ -201,6 +207,7 @@ describe('new systems', () => {
   test('a near miss stings less and teaches something', () => {
     const play = (score: number) => {
       const s = atDay()
+      s.practice = 2
       s.listings[0].company = 'crumbly'
       for (const k in s.skills) s.skills[k as E.SkillId] = 5
       const app = E.sendApplication(s, s.listings[0])
@@ -231,7 +238,7 @@ describe('new systems', () => {
       s = E.reduce({ ...s, slots: 0 }, { type: 'sleep' })
     }
     expect(s.streak).toBe(3)
-    expect(s.report.join()).toContain('momentum')
+    expect(s.log.map((l) => l.text).join()).toContain('momentum')
   })
   const climbing = () => {
     const s = atDay()
@@ -323,4 +330,68 @@ test('looking back suggests a lesson that can be learned', () => {
   const meta = E.recordRun(E.newMeta(), s)
   const { lesson } = E.lookBack(s, meta)
   expect(lesson && E.lessonStatus(meta, lesson).locked).toBe(false)
+})
+
+describe('choices that matter', () => {
+  const night = (): RunState => ({ ...atDay(), phase: 'night', slots: 2 })
+  test('each gig pays what it says, and leaves the list for the day', () => {
+    for (const shift of SHIFTS) {
+      const s = { ...atDay(), shifts: [shift.id] }
+      const terms = E.shiftTerms(s, shift.id)
+      const t = E.reduce(s, { type: 'gig', shift: shift.id })
+      expect([t.cash - s.cash, s.energy - t.energy, t.shifts]).toEqual([terms.pay, terms.energy, []])
+      expect(E.reduce(t, { type: 'gig', shift: shift.id })).toBe(t)
+    }
+    expect(E.newRun(E.newMeta(), 'tech', 'sam', 3).shifts).toHaveLength(3)
+  })
+  test('deep study asks a question, and the answer decides how much you learn', () => {
+    const s = E.reduce(night(), { type: 'study', skill: 'data', deep: true })
+    expect([s.phase, s.slots]).toEqual(['drill', 1])
+    const gain = (right: boolean) => { const t = E.reduce(s, { type: 'finishDrill', right }); expect(t.phase).toBe('night'); return t.skills.data * 10 + (t.study.data ?? 0) }
+    expect(gain(true)).toBeGreaterThan(gain(false))
+  })
+  test('practice questions always have one right answer among different options', () => {
+    const r = { rng: 5 }
+    for (const p of Object.keys(PATHS) as (keyof typeof PATHS)[]) for (const k of pathSkills(p)) for (let i = 0; i < 150; i++) {
+      const q = makeDrill(r, k)
+      expect(new Set(q.options).size).toBe(q.options.length)
+      expect(q.options.length).toBeGreaterThanOrEqual(3)
+      expect(q.options[q.answer]).toBeTruthy()
+      for (const o of q.options) expect(o).not.toMatch(/NaN|undefined|Infinity|-\d/)
+    }
+  })
+  test('preparing shows the real interview and is worth points', () => {
+    let s = night()
+    const app = E.sendApplication(s, s.listings[0])
+    Object.assign(app, { status: 'interview', day: s.day + 1 })
+    const before = E.interviewEdge(s, app).total
+    s = E.reduce(s, { type: 'prep', listing: app.listing.id })
+    expect(E.interviewEdge(s, s.apps[0]).total).toBe(before + E.PREP_POINTS)
+    const game = s.apps[0].prep
+    s = E.reduce({ ...s, phase: 'day', slots: 1 }, { type: 'startInterview', listing: app.listing.id })
+    expect(s.interview!.game).toEqual(game)
+  })
+  test('no question comes back until the pool runs out', () => {
+    const s = atDay()
+    const seen = Array.from({ length: Math.floor(QUESTIONS.length / 3) }, () => E.makeGame(s, 'room', 'tech').rounds.map((r) => (r as E.RoomRound).question)).flat()
+    expect(new Set(seen).size).toBe(seen.length)
+    for (let i = 0; i < 30; i++) expect(new Set(E.makeGame(s, 'skill', 'tech').rounds.map((r) => (r as E.QuizRound).prompt)).size).toBe(3)
+  })
+  test('sending the best applications picks the best chances', () => {
+    let s = E.reduce(atDay(), { type: 'browse' })
+    const top = Math.max(...s.listings.map((l) => E.replyChance(s, l, E.resumeMatch(s, l).score)))
+    s = E.reduce(s, { type: 'applyBest' })
+    expect(s.apps).toHaveLength(E.applyBatch(s))
+    expect(Math.max(...s.apps.map((a) => E.replyChance(s, a.listing, a.match)))).toBeCloseTo(top)
+  })
+  test('a quiet night goes straight to the next day, and real news stops for a report', () => {
+    const phases = { quiet: 0, report: 0 }
+    for (let seed = 1; seed < 60; seed++) {
+      const s: RunState = { ...atDay(seed), phase: 'night', slots: 0, day: 5 }
+      if (seed % 2) { const app = E.sendApplication(s, s.listings[0]); Object.assign(app, { willReply: true, day: 6 }) }
+      const t = E.reduce(s, { type: 'sleep' })
+      if (seed % 2) { expect(t.phase).toBe('morning'); phases.report++ } else if (t.phase !== 'morning') { expect(['day', 'event']).toContain(t.phase); expect(t.slots).toBe(3); phases.quiet++ }
+    }
+    expect(phases.quiet).toBeGreaterThan(20)
+  })
 })

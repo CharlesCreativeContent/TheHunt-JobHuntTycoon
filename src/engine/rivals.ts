@@ -1,5 +1,5 @@
 import { GOALS, NAMES, RIVAL_STYLES } from '../content'
-import { clamp, toast } from './helpers'
+import { clamp, news, toast } from './helpers'
 import { int, pick, roll, sample } from './rng'
 import type { Career, Member, RunState, SkillId } from './types'
 import { PATHS } from '../content'
@@ -33,14 +33,14 @@ export const layoffNear = (c: Career) => c.level < 4 && c.cuts - c.week <= LAYOF
 export function layoffs(s: RunState, c: Career): boolean {
   if (c.level >= 4) return false
   if (c.week < c.cuts) {
-    if (c.cuts - c.week === LAYOFF_NOTICE) s.report.push(`The company is "rightsizing" in ${LAYOFF_NOTICE} weeks. Good standing keeps you safe.`)
+    if (c.cuts - c.week === LAYOFF_NOTICE) news(s, `The company is "rightsizing" in ${LAYOFF_NOTICE} weeks. Good standing keeps you safe.`)
     return false
   }
   const hit = roll(s, layoffRisk(s))
   c.cuts = c.week + int(s, 11, 15)
   if (!hit) {
     c.stress = clamp(c.stress + 5)
-    s.report.push('The layoffs came. Your badge still works. Nine desks are empty, and the plants are yours now. Stress +5.')
+    news(s, 'The layoffs came. Your badge still works. Nine desks are empty, and the plants are yours now. Stress +5.')
   }
   return hit
 }
@@ -53,17 +53,17 @@ export function rivalWeek(s: RunState, c: Career) {
   if (r.perf < 100) {
     if (r.perf >= 75 && !r.warned) {
       r.warned = true
-      s.report.push(`${r.name} is close to the promotion you want. Move faster, or deal with them.`)
+      news(s, `${r.name} is close to the promotion you want. Move faster, or deal with them.`)
     }
     return
   }
   c.standing = clamp(c.standing - 16)
   c.stress = clamp(c.stress + 12)
   c.perf = clamp(c.perf - 20)
-  s.report.push(`${r.name} got the promotion. There was a cake with their name on it. Standing -16, stress +12, performance -20.`)
+  news(s, `${r.name} got the promotion. There was a cake with their name on it. Standing -16, stress +12, performance -20.`)
   c.rival = makeRival(s, c.level)
   c.lostTo++
-  s.report.push(`${c.rival.name} has already moved into the empty desk, smiling.`)
+  news(s, `${c.rival.name} has already moved into the empty desk, smiling.`)
 }
 
 export function faceRival(s: RunState, move: 'befriend' | 'compete') {
@@ -117,10 +117,10 @@ export function quarter(s: RunState, c: Career) {
       c.perf = clamp(c.perf + 12)
       c.standing = clamp(c.standing + 10)
       c.goalsMet++
-      s.report.push(`Quarterly review: "${g.name}" met. Bonus $${cash}, performance +12, standing +10.`)
+      news(s, `Quarterly review: "${g.name}" met. Bonus $${cash}, performance +12, standing +10.`)
     } else {
       c.standing = clamp(c.standing - 14)
-      s.report.push(`Quarterly review: "${g.name}" missed. A long pause, then a form. Standing -14.`)
+      news(s, `Quarterly review: "${g.name}" missed. A long pause, then a form. Standing -14.`)
     }
     c.goal = null
   }

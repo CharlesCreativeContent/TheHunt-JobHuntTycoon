@@ -21,17 +21,23 @@ test('random play never breaks the state or gets stuck', () => {
   expect(rand({ rng: 1 })).toBeLessThan(1)
 }, 60_000)
 
-test('a first run is almost never enough', () => {
+test('playing well pays off on the first run, without making it easy', () => {
   const N = 150
   const wins = Array.from({ length: N }, (_, i) => playRun(E.newMeta(), PATHS[i % 3], SENSIBLE, i * 7919 + 1)).filter((s) => s.milestones.includes('movedIn')).length
   expect(wins / N).toBeLessThan(0.08)
+  const sharp = Array.from({ length: N }, (_, i) => playRun(E.newMeta(), PATHS[i % 3], EXPERT, i * 7919 + 1)).filter((s) => s.milestones.includes('movedIn')).length
+  expect(sharp / N).toBeGreaterThan(0.08)
+  expect(sharp / N).toBeLessThan(0.25)
 }, 60_000)
 
-test.concurrent.each(PATHS)('%s: first home around runs 3 to 5, and executive is reachable', (path) => {
-  const all = Array.from({ length: 21 }, (_, i) => playCareer(path, EXPERT, i + 500))
-  const runs = all.map((a) => a.meta.firstMoveInRun ?? 99).sort((a, b) => a - b)
-  expect(runs[10]).toBeGreaterThanOrEqual(3)
-  expect(runs[10]).toBeLessThanOrEqual(6)
+const careers = PATHS.map((path) => ({ path, all: Array.from({ length: 24 }, (_, i) => playCareer(path, EXPERT, i + 500)) }))
+test('the first home comes around run 3', () => {
+  // All paths together: a median from one path alone moves too much from luck.
+  const runs = careers.flatMap((c) => c.all.map((a) => a.meta.firstMoveInRun ?? 99)).sort((a, b) => a - b)
+  expect(runs[runs.length >> 1]).toBeGreaterThanOrEqual(3)
+  expect(runs[runs.length >> 1]).toBeLessThanOrEqual(5)
+})
+test.each(careers)('$path: executive is reachable, and every run ends', ({ all }) => {
   expect(all.every((a) => a.meta.wins === 1)).toBe(true)
   for (const a of all) for (const r of a.runs) expect(r.end).not.toBeNull()
-}, 60_000)
+})

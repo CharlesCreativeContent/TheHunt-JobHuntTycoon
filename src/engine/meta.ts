@@ -1,7 +1,8 @@
-import { ACHIEVEMENTS, BREAK, EVENT, FRIEND, FRIENDS, LESSON, MILESTONES, PATHS, STORY_PARTS } from '../content'
+import { ACHIEVEMENTS, BREAK, EVENT, FRIEND, FRIENDS, LESSON, MILESTONES, PATHS, SHIFT, STORY_PARTS } from '../content'
 import { SAVE_VERSION } from './helpers'
 import { makeMembers, makeRival } from './rivals'
 import { pick } from './rng'
+import { makeShifts } from './run'
 import type { Career, Meta, RunState, SkillId } from './types'
 
 export const META_VERSION = 2
@@ -88,7 +89,8 @@ export function migrateRun(raw: unknown): RunState | null {
       delete c.team
     }
   }
-  if (s.v === 2) Object.assign(s, { v: SAVE_VERSION, log: [] })
+  if (s.v === 2) Object.assign(s, { v: SAVE_VERSION, log: [], shifts: makeShifts(s), drill: null, asked: [], quiet: 0, practice: 0 })
+  s.shifts = s.shifts.filter((x) => SHIFT[x])
   if (s.event && !EVENT[s.event]) {
     s.event = null
     if (s.phase === 'event') s.phase = 'day'

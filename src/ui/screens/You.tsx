@@ -1,14 +1,19 @@
+import { useState } from 'react'
 import { BREAK, FRIEND, pathSkills, ROUTINES, SKILLS } from '../../content'
 import * as E from '../../engine'
 import type { AutomationId, RunState } from '../../engine'
 import { money } from '../bits'
 import { dispatch } from '../store'
 
+let lastMode = false
 export function SkillList({ run: s, study }: { run: RunState; study?: boolean }) {
+  const [deep, setDeep] = useState(lastMode)
+  const choose = (v: boolean) => { lastMode = v; setDeep(v) }
   return (
     <section>
       <h2>{study ? 'Study' : 'Skills'}</h2>
-      {study && <p className="fine">Each session gives {E.studyPoints(s).toFixed(1)} progress. {s.act === 1 ? `Costs 1 slot and ${E.COST.study} energy.` : 'Costs 1 slot and a little stress.'}</p>}
+      {study && <div className="seg" role="radiogroup" aria-label="How to study">{([[false, 'Steady'], [true, 'Deep']] as const).map(([v, name]) => <label key={name} className={deep === v ? 'on' : ''}><input type="radio" name="study" checked={deep === v} onChange={() => choose(v)} />{name}</label>)}</div>}
+      {study && <p className="fine">{deep ? `One practice question. Right gives ${(E.studyPoints(s) * E.DEEP.right).toFixed(1)} progress, wrong gives ${(E.studyPoints(s) * E.DEEP.wrong).toFixed(1)}.` : `A sure ${E.studyPoints(s).toFixed(1)} progress.`} {s.act === 1 ? `Costs 1 slot and ${E.COST.study + (deep ? E.COST.deep : 0)} energy.` : 'Costs 1 slot and a little stress.'}</p>}
       <ul className="skills" data-coach={study ? 'study' : undefined}>
         {pathSkills(s.path).map((id) => {
           const level = s.skills[id]
@@ -18,7 +23,7 @@ export function SkillList({ run: s, study }: { run: RunState; study?: boolean })
               <div><b>{SKILLS[id].name}</b><span>{SKILLS[id].blurb}</span>
                 <span className="level" role="img" aria-label={`Level ${level} of 10`}>{Array.from({ length: 10 }, (_, i) => <i key={i} className={i < level ? 'on' : ''}>{i === level && <u style={{ width: `${((s.study[id] ?? 0) / need) * 100}%` }} />}</i>)}</span>
               </div>
-              {study ? <button className="secondary" aria-disabled={s.slots <= 0 || level >= 10} onClick={() => dispatch({ type: 'study', skill: id })} aria-label={`Study ${SKILLS[id].name}`}>{level >= 10 ? 'Max' : 'Study'}</button> : <strong>{level}</strong>}
+              {study ? <button className="secondary" aria-disabled={s.slots <= 0 || level >= 10} onClick={() => dispatch({ type: 'study', skill: id, deep })} aria-label={`Study ${SKILLS[id].name}`}>{level >= 10 ? 'Max' : 'Study'}</button> : <strong>{level}</strong>}
             </li>
           )
         })}

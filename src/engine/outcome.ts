@@ -23,7 +23,7 @@ export function endRun(s: RunState, reason: EndReason) {
   const days = s.act === 1 ? s.day : ACT1_DAYS
   const weeks = s.career ? s.career.week : 0
   const base = Math.floor(days / 3) + weeks + s.challengesDone * 3 + s.milestones.reduce((t, m) => t + MILESTONES[m].xp, 0)
-  s.end = { reason, xp: Math.round(base * (1 + mod(s, 'xp') + s.heat * 0.1)) }
+  s.end = { reason, xp: Math.round(base * 1.32 * (1 + mod(s, 'xp') + s.heat * 0.1)) }
   s.phase = 'ended'
   s.event = null
   s.interview = null
@@ -74,6 +74,7 @@ export function resolveInterview(s: RunState, play: number) {
   const name = COMPANY[iv.company].name
   const edge = interviewEdge(s, app)
   let total = played + edge.total
+  s.practice++
   const caughtChance = app.lies * 0.2 * (1 - clamp(mod(s, 'lieSafe'), 0, 1))
   const caught = roll(s, caughtChance)
   if (caught) {
@@ -86,8 +87,10 @@ export function resolveInterview(s: RunState, play: number) {
     s.morale = clamp(s.morale + 8)
     if (app.round === 1) {
       app.round = 2
+      app.prep = undefined
+      app.lift = clamp(Math.round((total - edge.need) / 3), 0, 8)
       toInterview(s, app, 2)
-      toast(s, `You passed, ${total} to ${edge.need}. Final interview at ${name} within two days.`, 'good')
+      toast(s, `You passed, ${total} to ${edge.need}. Final interview at ${name} within two days${app.lift ? `, and your strong start is worth ${app.lift} points` : ''}.`, 'good')
     } else {
       app.status = 'offer'
       app.day = s.day + 3

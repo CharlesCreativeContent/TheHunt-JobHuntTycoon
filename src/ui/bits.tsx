@@ -75,7 +75,7 @@ export function ActionCard({ icon, title, cost, text, dim, hot, coach, onClick }
 export function Why({ summary, parts, unit = '' }: { summary: ReactNode; parts: { label: string; value: number; tip?: string }[]; unit?: string }) {
   return (
     <details className="why">
-      <summary>{summary}</summary>
+      <summary><span>{summary}</span></summary>
       <ul>{parts.map((p) => <li key={p.label}><span>{p.label}{p.tip && <small>{p.tip}</small>}</span><b>{p.value > 0 ? '+' : ''}{Math.round(p.value)}{unit}</b></li>)}</ul>
     </details>
   )

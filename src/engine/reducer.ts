@@ -1,13 +1,13 @@
-import { BREAK, EVENT, FRIEND_STORIES } from '../content'
-import { COST, finish, nextDay, reduceAct1, spend, studyPoints } from './act1'
+import { BREAK, EVENT, FRIEND_STORIES, SKILLS } from '../content'
+import { beginDay, COST, finish, nextDay, reduceAct1, spend, studyPoints } from './act1'
 import * as A2 from './act2'
+import { makeDrill } from './drills'
 import { addStudy, applyEffect, clamp, maxEnergy, NIGHT_SLOTS, studyNeed, toast } from './helpers'
 import { endRun, progressChallenge } from './outcome'
 import { rand } from './rng'
 import { countGoal } from './rivals'
-import { daySlots } from './run'
 import { reduceWork } from './work'
-import type { Action, RunState } from './types'
+import type { Action, RunState, SkillId } from './types'
 
 /** Days on which a friend's story can move forward, once you are home. */
 const STORY_DAYS = [4, 14]
@@ -16,6 +16,20 @@ export function storyReady(s: RunState) {
   return s.act === 1 && s.patience >= 30 && s.story.seen < due && !!FRIEND_STORIES[s.friend].parts[s.story.base + s.story.seen]
 }
 export const storyPart = (s: RunState) => FRIEND_STORIES[s.friend].parts[s.story.base + s.story.seen]
+
+/** Deep study is worth this much of a steady session, depending on the practice question. */
+export const DEEP = { right: 1.6, wrong: 0.8 }
+function study(s: RunState, skill: SkillId, times: number) {
+  const before = s.skills[skill]
+  const up = addStudy(s, skill, studyPoints(s) * times)
+  if (s.career) {
+    s.career.stress = clamp(s.career.stress + 3)
+    countGoal(s.career, 'study')
+  }
+  s.counts.study++
+  toast(s, up ? `Level up! ${SKILLS[skill].name} is now level ${before + up}.` : `${SKILLS[skill].name}: ${(s.study[skill] ?? 0).toFixed(1)} of ${studyNeed(before)} to the next level.`, up ? 'good' : 'plain')
+  progressChallenge(s, 'study')
+}
 
 /** The whole game: takes a state and an action, returns the next state. Never mutates its input. */
 export function reduce(prev: RunState, a: Action): RunState {
@@ -35,8 +49,8 @@ export function reduce(prev: RunState, a: Action): RunState {
       if (b.mods.energyMax) s.energy = clamp(s.energy + b.mods.energyMax, 0, maxEnergy(s))
       if (c && b.mods.salary) c.pay = Math.round((c.pay * (1 + b.mods.salary)) / 10) * 10
       // A break after a promotion lands mid-week, when slots may remain.
-      s.phase = s.slots > 0 ? 'day' : 'morning'
-      if (c && s.phase === 'morning' && !s.report.length) s.phase = 'day'
+      if (s.slots > 0 || (c && !s.report.length)) s.phase = 'day'
+      else beginDay(s)
       return s
     }
     case 'choose': {
@@ -56,9 +70,7 @@ export function reduce(prev: RunState, a: Action): RunState {
     }
     case 'startDay':
       if (s.phase !== 'morning') return prev
-      s.slots = act1 ? daySlots(s) : A2.WEEK_SLOTS
-      s.report = []
-      s.phase = c?.reviewDue ? 'review' : s.event ? 'event' : 'day'
+      beginDay(s, true)
       return s
     case 'goHome':
       if (!day) return prev
@@ -75,7 +87,7 @@ export function reduce(prev: RunState, a: Action): RunState {
       else {
         const over = A2.nextWeek(s)
         if (over) endRun(s, over)
-        else s.phase = 'morning'
+        else beginDay(s)
       }
       return s
     }
@@ -89,16 +101,21 @@ export function reduce(prev: RunState, a: Action): RunState {
       return s
     }
     case 'study': {
-      if (!night || s.skills[a.skill] >= 10 || !spend(s, COST.study)) return finish(prev, s)
-      const before = s.skills[a.skill]
-      const up = addStudy(s, a.skill, studyPoints(s))
-      if (c) {
-        c.stress = clamp(c.stress + 3)
-        countGoal(c, 'study')
+      if (!night || s.skills[a.skill] >= 10 || !spend(s, COST.study + (a.deep && act1 ? COST.deep : 0))) return finish(prev, s)
+      if (a.deep) {
+        s.drill = { skill: a.skill, round: makeDrill(s, a.skill) }
+        s.phase = 'drill'
+        return s
       }
-      s.counts.study++
-      toast(s, up ? `Level up! Now level ${before + up}.` : `Progress: ${(s.study[a.skill] ?? 0).toFixed(1)} of ${studyNeed(s.skills[a.skill])}.`, up ? 'good' : 'plain')
-      progressChallenge(s, 'study')
+      study(s, a.skill, 1)
+      return s
+    }
+    case 'finishDrill': {
+      if (s.phase !== 'drill' || !s.drill) return prev
+      const { skill } = s.drill
+      s.drill = null
+      s.phase = 'night'
+      study(s, skill, a.right ? DEEP.right : DEEP.wrong)
       return s
     }
     case 'rest':

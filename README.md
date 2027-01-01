@@ -39,7 +39,15 @@ npm run dev
 
 ### Tuning difficulty
 
-The main dials are the deposit (`viewApartments` in `engine/act1.ts`), the interview pass mark (`interviewEdge` in `engine/hiring.ts`), `PROMOTION` in `engine/act2.ts`, and the rival and layoff numbers in `engine/rivals.ts`. Run `npm run balance` after changing one. Aim for about 5% of first runs ending with a home, and a typical first home around run 3 to 5. Expert bots should lose Act 2 in about 10 to 25% of attempts.
+The main dials are:
+
+- `DEPOSIT` in `engine/act1.ts`: what a first home costs
+- `BAR`, `PILE`, `PLAY_POINTS`, `PREP_POINTS`, and `PRACTICE` in `engine/hiring.ts`: replies and interviews
+- `SHIFTS` in `content/shifts.ts`: what each gig pays and gives
+- `DEEP` in `engine/reducer.ts`: how much a practice question is worth
+- `PROMOTION` in `engine/act2.ts`, and the rival and layoff numbers in `engine/rivals.ts`
+
+Run `npm run balance` after changing one. Expert bots should win about 12 to 18% of first runs and find their first home around run 3 to 5. They should lose Act 2 in about 10 to 25% of attempts.
 
 ### Changing what is saved
 

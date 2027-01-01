@@ -1,4 +1,4 @@
-import { COMPANY, SKILLS, TONES, TRAITS } from '../../content'
+import { COMPANY, MOODS, SKILLS, TONES, TRAITS } from '../../content'
 import * as E from '../../engine'
 import type { Application, Listing, RunState } from '../../engine'
 import { Logo, money, Why } from '../bits'
@@ -24,12 +24,13 @@ function ListingCard({ s, l }: { s: RunState; l: Listing }) {
     </article>
   )
 }
+const prepNote = (g: E.MiniGame) => `You did your homework. Expect ${g.kind === 'room' ? `three questions, and someone ${MOODS[g.rounds[0].mood].name.toLowerCase()} to begin with` : g.kind === 'star' ? `"${g.rounds[0].prompt}"` : 'three questions about the work itself'}.`
 const STATUS: Record<Application['status'], string> = { sent: 'In review', interview: 'Interview', offer: 'Offer', rejected: 'Rejected', ghosted: 'No reply', declined: 'Closed', hired: 'Hired' }
 
 export function Jobs({ run: s }: { run: RunState }) {
   const live = s.apps.filter((a) => a.status === 'offer' || a.status === 'interview')
   const rest = s.apps.filter((a) => a.status !== 'offer' && a.status !== 'interview').slice(0, 14)
-  const sorted = s.listings.map((l) => ({ l, score: E.resumeMatch(s, l).score })).sort((a, b) => b.score - a.score)
+  const sorted = s.listings.map((l) => ({ l, score: E.resumeMatch(s, l).score })).sort((a, b) => E.replyChance(s, b.l, b.score) - E.replyChance(s, a.l, a.score))
   return (
     <div className="corp">
       <div className="corp-brand"><b>jobbly</b><span>Where careers go to load.</span></div>
@@ -43,6 +44,7 @@ export function Jobs({ run: s }: { run: RunState }) {
               <>
                 <p>{a.note}. {open ? (a.day === s.day ? 'Today is the last day to go.' : 'Go today or tomorrow.') : 'It opens tomorrow.'}</p>
                 <Why summary={<>You bring <b>{edge.total}</b> of {edge.need} points. The interview adds up to {E.PLAY_POINTS}.</>} parts={edge.parts} />
+                {a.prep ? <p className="stake">{prepNote(a.prep)}</p> : s.phase === 'night' && <button className="corp-btn ghost wide" aria-disabled={s.slots <= 0} onClick={() => dispatch({ type: 'prep', listing: a.listing.id })}>Prepare tonight (1 slot, +{E.PREP_POINTS} points)</button>}
                 <button className="corp-btn wide" disabled={s.phase !== 'day' || !open} aria-disabled={s.slots <= 0} onClick={() => dispatch({ type: 'startInterview', listing: a.listing.id })}>{s.phase === 'day' ? 'Go to the interview (1 slot)' : 'Interviews are by day'}</button>
               </>
             ) : s.job ? <p>You already have a job.</p> : (
@@ -53,6 +55,7 @@ export function Jobs({ run: s }: { run: RunState }) {
         )
       })}
       <h2>Open roles <small>{s.applyCredit ? `${s.applyCredit} more this slot` : `${E.applyBatch(s)} applications per slot`}</small></h2>
+      {s.phase === 'day' && sorted.length > 1 && <button className="corp-btn wide" aria-disabled={!s.applyCredit && s.slots <= 0} onClick={() => dispatch({ type: 'applyBest' })}>Send the best {Math.min(sorted.length, s.applyCredit || E.applyBatch(s))} {s.applyCredit ? '(free)' : '(1 slot)'}</button>}
       {sorted.length ? sorted.map(({ l }) => <ListingCard key={l.id} s={s} l={l} />) : (
         <div className="empty"><p>No listings left. 4,000 people got here first.</p>{s.phase === 'day' && <button className="corp-btn" onClick={() => dispatch({ type: 'browse' })}>Search again (1 slot)</button>}</div>
       )}

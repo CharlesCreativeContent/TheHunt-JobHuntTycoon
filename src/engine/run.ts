@@ -1,8 +1,8 @@
-import { COMPANIES, FRIEND_STORIES, FRIENDS, INTERESTS, NAMES, PATHS, STORY_PARTS } from '../content'
+import { COMPANIES, FRIEND_STORIES, FRIENDS, INTERESTS, NAMES, PATHS, SHIFTS, STORY_PARTS } from '../content'
 import { offerBreaks } from './act2'
 import { clamp, DAY_SLOTS, lessonMods, maxEnergy, milestone, mod, SAVE_VERSION, sumMods, WORK_SLOTS } from './helpers'
 import { makeListing } from './hiring'
-import { int, pick } from './rng'
+import { int, pick, sample } from './rng'
 import type { AutomationId, Interest, Meta, PathId, RunState, SkillId } from './types'
 
 export function newRun(meta: Meta, path: PathId, friend: string, seed: number): RunState {
@@ -28,7 +28,7 @@ export function newRun(meta: Meta, path: PathId, friend: string, seed: number): 
     counts: { browse: 0, apply: 0, gig: 0, study: 0, chat: 0, interviewWin: 0, rejected: 0 },
     apartments: [], job: null, networking: null, networkingDay: 0, interview: null, event: null, seenEvents: [],
     challenge: null, challengesDone: 0, career: null,
-    report: [], toast: null, log: [], milestones: [], end: null,
+    report: [], toast: null, log: [], shifts: [], drill: null, asked: [], quiet: 0, practice: 0, milestones: [], end: null,
     streak: 0, fullDay: false, story: { base: meta.stories[friend] ?? 0, seen: 0 }, negotiation: null, avoid: meta.recentEvents,
   }
   s.cash += mod(s, 'startCash')
@@ -37,10 +37,14 @@ export function newRun(meta: Meta, path: PathId, friend: string, seed: number): 
   s.networkingDay = int(s, 2, 4)
   for (let i = 0; i < 2; i++) s.listings.push(makeListing(s))
   for (let i = 0; i < (meta.lessons.oldfriend ?? 0); i++) addContact(s, 2)
+  s.shifts = makeShifts(s)
   s.report = ['Day one on the couch. Thirty days to find a job and a place of your own.']
   offerBreaks(s, 'morning')
   return s
 }
+
+/** Three odd jobs for the day. */
+export const makeShifts = (s: RunState) => sample(s, SHIFTS, 3).map((x) => x.id)
 
 export function addContact(s: RunState, warmth: number, from?: { name: string; company: string; interest: Interest; look: number }) {
   const used = new Set(s.contacts.map((c) => c.name))

@@ -41,14 +41,15 @@ export const nextBadge = () => set({ badges: fx.badges.slice(1) })
 export const clearFx = () => set({ message: null, moment: null, pose: null, turn: null })
 
 const POSES: Partial<Record<Action['type'], Omit<Pose, 'id'>>> = {
-  gig: { item: 'box', place: 'street' }, viewApartments: { item: 'keys', place: 'street' }, browse: { item: 'laptop' }, apply: { item: 'laptop' }, study: { item: 'book' }, chores: { item: 'broom', standing: true },
+  gig: { item: 'box', place: 'street' }, viewApartments: { item: 'keys', place: 'street' }, browse: { item: 'laptop' }, apply: { item: 'laptop' }, applyBest: { item: 'laptop' }, prep: { item: 'laptop' }, finishDrill: { item: 'book' }, study: { item: 'book' }, chores: { item: 'broom', standing: true },
   rest: { item: 'popcorn' }, message: { item: 'phone' }, recruiterCall: { item: 'phone' }, saveResume: { item: 'laptop' }, installRoutine: { item: 'laptop' }, work: { item: 'laptop' }, politics: { item: 'mug' }, mentor: { item: 'mug' }, rival: { item: 'folder' },
 }
-const SOUNDS: Partial<Record<Action['type'], Sound>> = { study: 'study', work: 'work', browse: 'page', apply: 'page', saveResume: 'page', rest: 'tap', chores: 'work', negotiate: 'tap', toggleRoutine: 'tap', pickBreak: 'good', chooseGoal: 'tap', politics: 'good' }
+const GIG_ITEM: Record<string, Item> = { boxes: 'box', courier: 'box', cafe: 'mug', tutor: 'book', temp: 'folder', catering: 'popcorn', costume: 'phone' }
+const SOUNDS: Partial<Record<Action['type'], Sound>> = { study: 'study', work: 'work', browse: 'page', apply: 'page', applyBest: 'page', prep: 'page', finishDrill: 'study', saveResume: 'page', rest: 'tap', chores: 'work', negotiate: 'tap', toggleRoutine: 'tap', pickBreak: 'good', chooseGoal: 'tap', politics: 'good' }
 
 export function react(a: Action, prev: RunState, s: RunState) {
   const level = (r: RunState) => Object.values(r.skills).reduce((x, y) => x + y, 0)
-  const used = prev.slots !== s.slots || (a.type === 'apply' && s.apps.length !== prev.apps.length)
+  const used = prev.slots !== s.slots || a.type === 'finishDrill' || (a.type === 'apply' && s.apps.length !== prev.apps.length)
   const c = s.career
   const pc = prev.career
   let sound: Sound | undefined = used || !POSES[a.type] ? SOUNDS[a.type] : undefined
@@ -62,7 +63,7 @@ export function react(a: Action, prev: RunState, s: RunState) {
   }
   if (level(s) > level(prev)) { sound = 'level'; shake = 'good' }
   if (s.toast && s.toast.n !== prev.toast?.n && s.toast.tone === 'bad') { sound = 'bad'; shake = 'bad' }
-  const p = POSES[a.type]
+  const p = a.type === 'gig' ? { ...POSES.gig!, item: GIG_ITEM[a.shift ?? ''] ?? null } : a.type === 'study' && s.phase === 'drill' ? undefined : POSES[a.type]
   if (p && used) pose(c && p.place ? { item: p.item } : p)
 
   const offer = s.apps.find((x) => x.status === 'offer' && prev.apps.find((y) => y.listing.id === x.listing.id)?.status !== 'offer')

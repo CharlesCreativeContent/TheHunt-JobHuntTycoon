@@ -74,6 +74,10 @@ export interface Application {
   willReply: boolean
   haggled: boolean
   note: string
+  /** The interview, found out ahead of time by doing your homework. */
+  prep?: MiniGame
+  /** Points carried into the final from a strong first round. */
+  lift?: number
 }
 
 export interface Contact {
@@ -208,7 +212,7 @@ export interface Career {
   hopOffer: string | null
 }
 
-export type Phase = 'break' | 'event' | 'morning' | 'day' | 'night' | 'interview' | 'networking' | 'negotiate' | 'story' | 'review' | 'movein' | 'ended'
+export type Phase = 'drill' | 'break' | 'event' | 'morning' | 'day' | 'night' | 'interview' | 'networking' | 'negotiate' | 'story' | 'review' | 'movein' | 'ended'
 export type EndReason = 'time' | 'patience' | 'burnout' | 'laidoff' | 'executive' | 'quit'
 
 export interface RunState {
@@ -257,6 +261,16 @@ export interface RunState {
   /** Result of the last action, shown as a toast. `n` changes each time. */
   toast: { n: number; text: string; tone: 'good' | 'bad' | 'plain' } | null
   /** Recent messages, newest last, so a missed one can be read again. */
+  /** Job interviews taken so far this run. */
+  practice: number
+  /** Odd jobs on offer today, and the ones already done. */
+  shifts: string[]
+  /** A practice question during a deep study session. */
+  drill: { skill: SkillId; round: QuizRound } | null
+  /** Interview questions already asked this run, so they don't repeat until they run out. */
+  asked: string[]
+  /** How many lines in the report are routine news. A morning with nothing else starts by itself. */
+  quiet: number
   log: { at: number; text: string }[]
   milestones: string[]
   end: { reason: EndReason; xp: number } | null
@@ -278,7 +292,10 @@ export type Action =
   | { type: 'sleep' }
   | { type: 'browse' }
   | { type: 'apply'; listing: number }
-  | { type: 'gig' }
+  | { type: 'gig'; shift?: string }
+  | { type: 'applyBest' }
+  | { type: 'prep'; listing: number }
+  | { type: 'finishDrill'; right: boolean }
   | { type: 'viewApartments' }
   | { type: 'signLease'; apartment: number }
   | { type: 'enterAct2' }
@@ -294,7 +311,7 @@ export type Action =
   | { type: 'network' }
   | { type: 'chat'; guest: number; topic: Interest }
   | { type: 'leaveNetworking' }
-  | { type: 'study'; skill: SkillId }
+  | { type: 'study'; skill: SkillId; deep?: boolean }
   | { type: 'saveResume'; bullets: RunState['bullets']; tone: Tone }
   | { type: 'message'; contact: number }
   | { type: 'chores' }

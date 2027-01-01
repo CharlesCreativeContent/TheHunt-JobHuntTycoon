@@ -10,7 +10,7 @@ export function coach(s: RunState): Tip | null {
     if (s.day === 1) {
       if (!fresh.apply && s.listings.length) return { text: 'Your day has three time slots, shown as dots at the bottom. Spend the first one on applications. Open Jobs and tap Quick Apply.', target: 'jobs' }
       if (s.applyCredit > 0 && s.listings.length) return { text: 'One slot covers a few applications, so send another. Green tags are things your resume already shows.', target: 'jobs' }
-      if (!fresh.gig) return { text: 'Replies take a day or two. Until then, earn money. You need over $2,000 for a deposit on a place of your own.', target: 'gig' }
+      if (!fresh.gig) return { text: 'Replies take a day or two. Until then, earn money. You need over $3,500 for a deposit, so pick one of today\'s gigs.', target: 'gig' }
       return { text: 'One more slot. Another gig is safe money, or search the board for new listings.', target: 'gig' }
     }
     if (s.slots === 3) return { text: 'Use every slot for three days in a row, and momentum gives you a boost. An empty evening breaks the streak.' }

@@ -1,5 +1,5 @@
 import { BREAKS, COMPANIES, COMPANY, PATHS, PROJECTS } from '../content'
-import { clamp, milestone, mod, toast } from './helpers'
+import { clamp, milestone, mod, news, toast } from './helpers'
 import { makeInterview } from './hiring'
 import { pickEvent } from './events'
 import { countGoal, layoffs, makeMembers, makeRival, quarter, rivalWeek } from './rivals'
@@ -149,9 +149,10 @@ export function promote(s: RunState, newCompany?: string): boolean {
 export function nextWeek(s: RunState): EndReason | null {
   const c = s.career!
   s.report = []
+  s.quiet = 0
   const net = c.pay - c.rent - 150
   s.cash = Math.max(0, s.cash + net)
-  s.report.push(`Payday: $${c.pay}. After rent and food you kept $${net}.`)
+  news(s, `Payday: $${c.pay}. After rent and food you kept $${net}.`, true)
   c.stress = clamp(c.stress - 2 - c.calm)
   const overdue = Math.max(0, c.weekInLevel - PATIENT_WEEKS)
   const fade = Math.max(0, 5 + c.level * 1.2 + s.heat * 0.5 + mod(s, 'standingDecay')) + overdue * 1.5
@@ -162,11 +163,11 @@ export function nextWeek(s: RunState): EndReason | null {
     const name = c.project.name
     const finished = advanceProject(s, out)
     c.teamMorale = clamp(c.teamMorale - 9)
-    s.report.push(finished ? `Your team finished "${name}" without you. Proud, and slightly worried.` : `Your team moved the project ahead by ${out}.`)
+    news(s, finished ? `Your team finished "${name}" without you. Proud, and slightly worried.` : `Your team moved the project ahead by ${out}.`, !finished)
     if (c.teamMorale <= 15) {
       c.delegating = false
       c.standing = clamp(c.standing - 12)
-      s.report.push('Your team is exhausted and told HR so. Standing -12. Delegating is paused.')
+      news(s, 'Your team is exhausted and told HR so. Standing -12. Delegating is paused.')
     }
   } else if (c.members.length) c.teamMorale = clamp(c.teamMorale + 3)
 
@@ -175,7 +176,7 @@ export function nextWeek(s: RunState): EndReason | null {
     if (c.project.due <= 0) {
       c.standing = clamp(c.standing - 14)
       c.stress = clamp(c.stress + 6)
-      s.report.push(`"${c.project.name}" missed its deadline. Standing -14.`)
+      news(s, `"${c.project.name}" missed its deadline. Standing -14.`)
       c.project = null
       c.options = makeProjects(s)
     }
@@ -185,11 +186,11 @@ export function nextWeek(s: RunState): EndReason | null {
   c.weekInLevel++
   quarter(s, c)
   const cut = layoffs(s, c)
-  if (c.weekInLevel === PATIENT_WEEKS) s.report.push('HR asks about your "growth trajectory". Standing will fade faster until you are promoted.')
+  if (c.weekInLevel === PATIENT_WEEKS) news(s, 'HR asks about your "growth trajectory". Standing will fade faster until you are promoted.')
   if (c.stress >= 100) return 'burnout'
   if (cut || c.standing <= 0) return 'laidoff'
-  if (c.stress > 75) s.report.push('You are close to burning out. Work is slower until you recover.')
-  if (c.standing < 20) s.report.push('Someone has booked a meeting with you called "Chat". Standing is very low.')
+  if (c.stress > 75) news(s, 'You are close to burning out. Work is slower until you recover.')
+  if (c.standing < 20) news(s, 'Someone has booked a meeting with you called "Chat". Standing is very low.')
 
   if (roll(s, 0.5)) {
     pickEvent(s, 2)

@@ -1,4 +1,4 @@
-import { BREAK, FRIEND, LESSONS, MILESTONES } from '../content'
+import { BREAK, FRIEND, LESSONS, MILESTONES, SHIFT } from '../content'
 import { PATHS } from '../content/skills'
 import type { Effect, Meta, ModKey, Mods, RunState, SkillId } from './types'
 
@@ -28,6 +28,12 @@ export const hasRoutine = (s: RunState, id: RunState['routines']['active'][numbe
 export const applyBatch = (s: RunState) => 2 + mod(s, 'applyBatch') + (hasRoutine(s, 'templates') ? 2 : 0)
 export const gigPay = (s: RunState) => 38 + mod(s, 'gigPay')
 export const gigEnergy = (s: RunState) => 23 + mod(s, 'gigEnergy')
+/** What one odd job pays and costs today. */
+export function shiftTerms(s: RunState, id: string) {
+  const t = SHIFT[id]
+  const tip = t.tips && t.tips.weather === weatherOn(s) ? t.tips.cash : 0
+  return { pay: Math.round(gigPay(s) * t.pay) + tip, tip, energy: Math.max(4, gigEnergy(s) + t.energy) }
+}
 export const foodCost = (s: RunState) => Math.max(0, 12 + mod(s, 'food'))
 export const mainSkill = (s: RunState): SkillId => PATHS[s.path].skills[0]
 
@@ -56,6 +62,16 @@ export function addStudy(s: RunState, skill: SkillId, points: number): number {
   }
   s.study[skill] = s.skills[skill] >= MAX_SKILL ? 0 : Math.max(0, have)
   return gained
+}
+
+/** Today's weather. Some odd jobs tip better in it. */
+export const weatherOn = (s: RunState) => (['clear', 'cloud', 'clear', 'rain', 'clear', 'clear', 'cloud', 'rain', 'clear', 'cloud', 'clear'] as const)[(s.career ? s.career.week * 3 : s.day) % 11]
+
+/** News for the morning report. Routine news alone doesn't stop the day from starting. */
+export function news(s: RunState, text: string, routine = false) {
+  s.report.push(text)
+  if (routine) s.quiet++
+  else remember(s, text)
 }
 
 export function applyEffect(s: RunState, e: Effect) {

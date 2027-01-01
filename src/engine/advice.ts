@@ -1,9 +1,10 @@
+import { DEPOSIT } from './act1'
 import { layoffNear, layoffRisk } from './rivals'
 import { promotionBlockers, topSkill, PROMOTION } from './act2'
-import { interviewOpen, resumeMatch } from './hiring'
+import { interviewOpen, PREP_POINTS, resumeMatch } from './hiring'
 import { routineUnlocked } from './run'
 import { hasRoutine, routineSlots } from './helpers'
-import { SKILLS } from '../content'
+import { COMPANY, SKILLS } from '../content'
 import { lessonStatus } from './meta'
 import type { Meta, RunState, SkillId } from './types'
 
@@ -27,10 +28,12 @@ export function advice(s: RunState): string {
   const interview = s.apps.find((a) => interviewOpen(s, a))
   if (interview && s.phase === 'day') return 'An interview is waiting. Go today: late means missed.'
   if (s.patience < 25) return 'Your friend is running out of patience. Do some chores tonight.'
-  const low = Math.min(...(s.apartments.length ? s.apartments.map((a) => a.deposit) : [2000]))
+  const low = Math.min(...(s.apartments.length ? s.apartments.map((a) => a.deposit) : [DEPOSIT * 0.8]))
   if (s.job && s.cash >= low) return s.apartments.length ? 'You can afford a deposit. Sign a lease on the Today tab.' : 'You have a job and savings. Go and view apartments.'
   if (s.job) return `Save about $${low.toLocaleString('en-US')} for a deposit. Every gig and payday counts.`
   if (s.phase === 'night') {
+    const ahead = !s.job && s.apps.find((a) => a.status === 'interview' && !a.prep)
+    if (ahead && s.slots > 0) return `Prepare for ${COMPANY[ahead.listing.company].name} tonight. You will know what to expect, and it is worth ${PREP_POINTS} points.`
     if (routineUnlocked(s, 'alerts') && !s.routines.owned.length) return 'Searching by hand eats your day. Set up job alerts in Routines.'
     if (routineUnlocked(s, 'templates') && !hasRoutine(s, 'templates') && s.routines.active.length < routineSlots(s)) return 'Applying is the slow part now. Resume templates would help.'
     if (s.bullets.length < 4) return 'Your resume has room. Add lines that match the jobs you want.'

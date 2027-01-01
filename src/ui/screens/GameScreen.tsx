@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { BREAK, EVENT, FRIEND, GOALS } from '../../content'
+import { BREAK, EVENT, FRIEND, GOALS, SKILLS } from '../../content'
 import * as E from '../../engine'
 import type { RunState } from '../../engine'
+import { play } from '../../platform/audio'
 import { balance } from '../../economy/wallet'
 import type { View } from '../App'
 import { Count, Meter, money, Pips, Sheet } from '../bits'
@@ -9,7 +10,7 @@ import { Icon } from '../Icon'
 import { coach } from '../coach'
 import { Messages } from '../Effects'
 import { useFx } from '../fx'
-import { Scene, type Place, type Time, type Weather } from '../scenes/Scene'
+import { Scene, type Place, type Time } from '../scenes/Scene'
 import { Avatar, FRIEND_LOOK, type Face } from '../scenes/Person'
 import { changeSettings, dispatch, themeColors, useGame } from '../store'
 import { Negotiation } from '../games/Negotiation'
@@ -35,8 +36,6 @@ function placeOf(s: RunState): Place {
   return (['studio', 'flat', 'loft'] as const)[c.home - 1]
 }
 
-const weatherOn = (s: RunState): Weather => (['clear', 'cloud', 'clear', 'rain', 'clear', 'clear', 'cloud', 'rain', 'clear', 'cloud', 'clear'] as const)[(s.career ? s.career.week * 3 : s.day) % 11]
-
 export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) => void }) {
   const g = useGame()
   const [tab, setTab] = useState<Tab>('today')
@@ -45,7 +44,7 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
   const [cover, setCover] = useState(60)
   useLayoutEffect(() => { const h = hud.current?.offsetHeight; if (h && h !== cover) setCover(h) })
   const c = s.career
-  const night = s.phase === 'night'
+  const night = s.phase === 'night' || s.phase === 'drill'
   const time: Time = night ? 'night' : s.phase === 'morning' || s.phase === 'break' ? 'morning' : 'day'
   const active = s.act === 2 && TABS.find((t) => t.id === tab)?.act1 ? 'today' : tab
   useEffect(() => { document.querySelector('.panel')?.scrollTo(0, 0); window.scrollTo(0, 0) }, [active, s.phase])
@@ -72,9 +71,9 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
   return (
     <div className={`game ${night ? 'night' : 'daytime'}`}>
       <div className="stage">
-        <Scene place={pose?.place ?? placeOf(s)} time={time} theme={themeColors(g)} look={g.settings.look} friend={s.friend} friendFace={friendFace} mood={mood} weather={weatherOn(s)} cover={cover}
+        <Scene place={pose?.place ?? placeOf(s)} time={time} theme={themeColors(g)} look={g.settings.look} friend={s.friend} friendFace={friendFace} mood={mood} weather={E.weatherOn(s)} cover={cover}
           asleep={night && s.slots <= 0 && !pose} item={pose ? pose.item : active === 'jobs' || active === 'resume' ? 'laptop' : night ? 'mug' : null} standing={pose?.standing} alone={s.phase === 'day' && s.slots < 2}
-          notes={c ? c.level * 2 + 2 : Math.min(8, s.counts.study)} trophies={c?.level} savings={s.cash / 2500} rival={lead} team={c?.members.map((m) => m.look)} />
+          notes={c ? c.level * 2 + 2 : Math.min(8, s.counts.study)} trophies={c?.level} savings={s.cash / E.DEPOSIT} rival={lead} team={c?.members.map((m) => m.look)} />
         {fx.turn && <div className={`turn ${fx.turn.to}`} key={fx.turn.id} aria-hidden="true"><b>{fx.turn.label}</b></div>}
         <Messages calm={night && s.slots <= 0} />
         <div className="hud" ref={hud}>
@@ -130,6 +129,7 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
           <div className="choices">{c.goalChoices.map((id, i) => <button key={id} onClick={() => dispatch({ type: 'chooseGoal', index: i })}><b>{GOALS[id].name}</b><span>{GOALS[id].text}</span></button>)}</div>
         </Sheet>
       )}
+      {s.phase === 'drill' && s.drill && <Drill run={s} key="drill" />}
       {s.phase === 'event' && s.event && (
         <Sheet title={EVENT[s.event].title} key={s.event}>
           <p>{EVENT[s.event].text}</p>
@@ -146,5 +146,21 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
         </Sheet>
       )}
     </div>
+  )
+}
+
+/** One practice question, in the middle of an evening. No timer: this is where you learn. */
+function Drill({ run: s }: { run: RunState }) {
+  const { skill, round: r } = s.drill!
+  const [pick, setPick] = useState<number | null>(null)
+  const over = pick !== null
+  const right = pick === r.answer
+  return (
+    <Sheet title={`Practice: ${SKILLS[skill].name}`}>
+      <p className="drill-q">{r.prompt}</p>
+      {r.code && <pre>{r.code}</pre>}
+      <div className="choices">{r.options.map((o, i) => <button key={o} disabled={over} className={over ? (i === r.answer ? 'right' : i === pick ? 'wrong' : 'rest') : ''} onClick={() => { setPick(i); play(i === r.answer ? 'good' : 'bad') }}>{o}</button>)}</div>
+      {over && <div className="after" role="status"><p>{right ? 'Right.' : 'Not quite.'} {r.why}</p><button className="primary" autoFocus onClick={() => dispatch({ type: 'finishDrill', right })}>Done</button></div>}
+    </Sheet>
   )
 }
