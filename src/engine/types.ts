@@ -18,6 +18,7 @@ export type ModKey =
   | 'boardSize' | 'patienceDrain' | 'social' | 'warmContacts'
   | 'rejectionMorale' | 'rejectionStudy' | 'lieSafe' | 'xp'
   | 'stressWork' | 'standingDecay' | 'workOutput' | 'salary'
+export type Difficulty = 'gentle' | 'standard' | 'tough'
 export type Mods = Partial<Record<ModKey, number>>
 
 export interface Effect {
@@ -261,6 +262,7 @@ export interface RunState {
   /** Result of the last action, shown as a toast. `n` changes each time. */
   toast: { n: number; text: string; tone: 'good' | 'bad' | 'plain' } | null
   /** Recent messages, newest last, so a missed one can be read again. */
+  difficulty: Difficulty
   /** Job interviews taken so far this run. */
   practice: number
   /** Odd jobs on offer today, and the ones already done. */

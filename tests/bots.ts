@@ -138,9 +138,9 @@ export function taps(s: RunState, a: Action): number {
   return 1
 }
 export const tapCount = { taps: 0, interviews: 0, runs: 0 }
-export function playRun(meta: Meta, path: PathId, st: Style, seed: number): RunState {
+export function playRun(meta: Meta, path: PathId, st: Style, seed: number, opts: Parameters<typeof E.newRun>[4] = {}): RunState {
   if (meta.runs === 0) tapCount.runs++
-  let s = E.newRun(meta, path, E.nextFriend(meta, seed), seed)
+  let s = E.newRun(meta, path, E.nextFriend(meta, seed), seed, opts)
   const r = { rng: seed ^ 0x5bd1e995 }
   let stuck = 0
   for (let i = 0; i < 6000 && s.phase !== 'ended'; i++) {
@@ -186,12 +186,12 @@ export function spendXp(meta: Meta, r: R): Meta {
     meta = E.buyLesson(meta, pick(r, open).id)
   }
 }
-export function playCareer(path: PathId, st: Style, seed: number, maxRuns = 25) {
+export function playCareer(path: PathId, st: Style, seed: number, maxRuns = 25, opts: Parameters<typeof E.newRun>[4] = {}) {
   let meta = E.newMeta()
   const r = { rng: seed ^ 0x1234567 }
   const runs: RunState[] = []
   while (runs.length < maxRuns && !meta.wins) {
-    const s = playRun(meta, path, st, seed * 7919 + runs.length * 104729)
+    const s = playRun(meta, path, st, seed * 7919 + runs.length * 104729, opts)
     runs.push(s)
     meta = spendXp(E.recordRun(meta, s), r)
   }

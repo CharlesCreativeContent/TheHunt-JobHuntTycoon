@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { COMPANY } from '../content'
 import { onBack } from '../platform/lifecycle'
+import { calm, pace } from './comfort'
 import { Icon } from './Icon'
 
 export const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`
 
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 /** How much a value just changed by, for about a second. Changes close together add up. */
 export function useChange(value: number): number {
   const before = useRef(value)
@@ -34,7 +34,7 @@ export function Count({ value, format = (n) => String(Math.round(n)), gain }: { 
     const t0 = performance.now()
     let id = 0
     const tick = (t: number) => {
-      const k = Math.min(1, (t - t0) / 550)
+      const k = Math.min(1, (t - t0) / pace(550))
       from.current = a + (value - a) * (1 - (1 - k) ** 3)
       if (k === 1) from.current = value
       setShown(from.current)

@@ -395,3 +395,24 @@ describe('choices that matter', () => {
     expect(phases.quiet).toBeGreaterThan(20)
   })
 })
+
+describe('difficulty', () => {
+  const at = (difficulty: E.Difficulty) => E.newRun(E.newMeta(), 'tech', 'sam', 5, { difficulty })
+  test('it only changes modifiers, and Standard changes nothing', () => {
+    expect(at('standard')).toEqual(E.newRun(E.newMeta(), 'tech', 'sam', 5))
+    const { mods: a, difficulty: b, ...gentle } = at('gentle')
+    const { mods: c, difficulty: d, ...tough } = at('tough')
+    expect([b, d]).toEqual(['gentle', 'tough'])
+    expect(a).not.toEqual(c)
+    expect(gentle).toEqual(tough)
+  })
+  test('deposits and interviews follow the setting', () => {
+    const deposit = (d: E.Difficulty) => { const s = E.reduce({ ...at(d), phase: 'day', slots: 3 }, { type: 'viewApartments' }); return Math.min(...s.apartments.map((x) => x.deposit)) }
+    expect(deposit('gentle')).toBeLessThan(deposit('standard'))
+    expect(deposit('tough')).toBeGreaterThan(deposit('standard'))
+  })
+  test('a save from before this setting loads as Standard', () => {
+    const { difficulty: _, ...old } = at('gentle')
+    expect(E.migrateRun(old)!.difficulty).toBe('standard')
+  })
+})

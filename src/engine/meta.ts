@@ -1,4 +1,5 @@
 import { ACHIEVEMENTS, BREAK, EVENT, FRIEND, FRIENDS, LESSON, MILESTONES, PATHS, SHIFT, STORY_PARTS } from '../content'
+import { DIFFICULTY } from './difficulty'
 import { SAVE_VERSION } from './helpers'
 import { makeMembers, makeRival } from './rivals'
 import { pick } from './rng'
@@ -90,6 +91,7 @@ export function migrateRun(raw: unknown): RunState | null {
     }
   }
   if (s.v === 2) Object.assign(s, { v: SAVE_VERSION, log: [], shifts: makeShifts(s), drill: null, asked: [], quiet: 0, practice: 0 })
+  if (!DIFFICULTY[s.difficulty]) s.difficulty = 'standard'
   s.shifts = s.shifts.filter((x) => SHIFT[x])
   if (s.event && !EVENT[s.event]) {
     s.event = null

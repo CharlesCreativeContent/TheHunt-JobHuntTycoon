@@ -1,11 +1,14 @@
 import { COMPANIES, FRIEND_STORIES, FRIENDS, INTERESTS, NAMES, PATHS, SHIFTS, STORY_PARTS } from '../content'
 import { offerBreaks } from './act2'
+import { DIFFICULTY } from './difficulty'
 import { clamp, DAY_SLOTS, lessonMods, maxEnergy, milestone, mod, SAVE_VERSION, sumMods, WORK_SLOTS } from './helpers'
 import { makeListing } from './hiring'
 import { int, pick, sample } from './rng'
-import type { AutomationId, Interest, Meta, PathId, RunState, SkillId } from './types'
+import type { AutomationId, Difficulty, Interest, Meta, PathId, RunState, SkillId } from './types'
 
-export function newRun(meta: Meta, path: PathId, friend: string, seed: number): RunState {
+export interface RunOptions { difficulty?: Difficulty }
+export function newRun(meta: Meta, path: PathId, friend: string, seed: number, opts: RunOptions = {}): RunState {
+  const difficulty = opts.difficulty ?? 'standard'
   const skills = Object.fromEntries(
     ['talk', 'grit', 'code', 'data', 'systems', 'sales', 'finance', 'strategy', 'design', 'writing', 'video'].map((k) => [k, 0]),
   ) as Record<SkillId, number>
@@ -19,7 +22,7 @@ export function newRun(meta: Meta, path: PathId, friend: string, seed: number): 
   }
   const s: RunState = {
     v: SAVE_VERSION, id: `r${meta.runs + 1}-${(seed >>> 0).toString(36)}`, rng: seed | 0, runNo: meta.runs + 1, heat: meta.wins,
-    path, friend, mods: sumMods([lessonMods(meta), ...FRIENDS.filter((f) => (meta.stories[f.id] ?? 0) >= STORY_PARTS).map((f) => FRIEND_STORIES[f.id].perk.mods)]), breaks: [], breakChoices: [],
+    path, friend, mods: sumMods([lessonMods(meta), DIFFICULTY[difficulty].mods, ...FRIENDS.filter((f) => (meta.stories[f.id] ?? 0) >= STORY_PARTS).map((f) => FRIEND_STORIES[f.id].perk.mods)]), breaks: [], breakChoices: [],
     act: 1, phase: 'morning', day: 1, slots: 0, nextId: 1,
     cash: 140, energy: 100, morale: 60, patience: 70,
     skills, study: {}, bullets: [{ id: `${main}-${path === 'creative' ? 'care' : path === 'business' ? 'metrics' : 'speed'}`, stretch: false }, { id: 'talk-teamwork', stretch: false }], tone: 'plain',
@@ -28,7 +31,7 @@ export function newRun(meta: Meta, path: PathId, friend: string, seed: number): 
     counts: { browse: 0, apply: 0, gig: 0, study: 0, chat: 0, interviewWin: 0, rejected: 0 },
     apartments: [], job: null, networking: null, networkingDay: 0, interview: null, event: null, seenEvents: [],
     challenge: null, challengesDone: 0, career: null,
-    report: [], toast: null, log: [], shifts: [], drill: null, asked: [], quiet: 0, practice: 0, milestones: [], end: null,
+    report: [], toast: null, log: [], shifts: [], drill: null, asked: [], quiet: 0, practice: 0, difficulty, milestones: [], end: null,
     streak: 0, fullDay: false, story: { base: meta.stories[friend] ?? 0, seen: 0 }, negotiation: null, avoid: meta.recentEvents,
   }
   s.cash += mod(s, 'startCash')

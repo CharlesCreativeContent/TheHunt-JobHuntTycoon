@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { play } from '../../platform/audio'
 import { buzz } from '../../platform/haptics'
 import { Page } from '../bits'
-import { changeSettings, dispatch, exportSave, importSave, resetAll, useGame } from '../store'
+import { changeSettings, dispatch, exportSave, importSave, resetAll, useGame, type Settings } from '../store'
 
 export function CopySave() {
   const [text, setText] = useState('')
@@ -25,11 +25,14 @@ export function SettingsPage({ onBack, onReset }: { onBack: () => void; onReset:
   const [ask, setAsk] = useState<null | 'run' | 'all' | 'import'>(null)
   const [paste, setPaste] = useState('')
   const [bad, setBad] = useState(false)
-  const toggle = (name: string, text: string, key: 'untimed' | 'vibration' | 'guide') => (
+  const toggle = (name: string, text: string, key: 'untimed' | 'vibration' | 'guide' | 'contrast' | 'calm') => (
     <label className="toggle"><span><b>{name}</b><span>{text}</span></span><input type="checkbox" checked={s[key]} onChange={(e) => { changeSettings({ [key]: e.target.checked }); play('tap'); if (key === 'vibration') buzz('good') }} /></label>
   )
   const slider = (name: string, key: 'music' | 'effects') => (
     <label className="toggle slide"><b>{name}</b><input type="range" min="0" max="1" step="0.1" value={s[key]} aria-valuetext={s[key] ? `${Math.round(s[key] * 100)}%` : 'Off'} onChange={(e) => changeSettings({ [key]: Number(e.target.value) })} onPointerUp={() => key === 'effects' && play('good')} /><output>{s[key] ? `${Math.round(s[key] * 100)}%` : 'Off'}</output></label>
+  )
+  const choice = <K extends 'text' | 'fast'>(name: string, key: K, options: [Settings[K], string][]) => (
+    <div className="toggle pick"><b id={`set-${key}`}>{name}</b><div className="seg" role="radiogroup" aria-labelledby={`set-${key}`}>{options.map(([v, label]) => <label key={label} className={s[key] === v ? 'on' : ''}><input type="radio" name={key} checked={s[key] === v} onChange={() => changeSettings({ [key]: v })} />{label}</label>)}</div></div>
   )
   return (
     <Page title="Settings" onBack={onBack}>
@@ -38,6 +41,16 @@ export function SettingsPage({ onBack, onReset }: { onBack: () => void; onReset:
         {g.run && g.run.phase !== 'ended' && (ask === 'run'
           ? <div className="confirm"><p>End this run now? You keep the Experience it has earned so far.</p><div className="row"><button className="secondary" onClick={() => setAsk(null)}>Keep playing</button><button className="danger" onClick={() => { dispatch({ type: 'endRun' }); onBack() }}>End this run</button></div></div>
           : <button className="secondary wide" onClick={() => setAsk('run')}>End this run</button>)}
+      </section>
+      <section><h2>Comfort</h2>
+        {choice('Text size', 'text', [[1, 'Normal'], [2, 'Large'], [3, 'Largest']])}
+        {choice('Animations', 'fast', [[false, 'Normal'], [true, 'Fast']])}
+        {toggle('High contrast', 'Stronger colors and outlines.', 'contrast')}{toggle('Less motion', 'Turns off most movement.', 'calm')}
+      </section>
+      <section><h2>Keyboard and controller</h2>
+        <table className="keys"><thead><tr><th>Action</th><th>Keyboard</th><th>Controller</th></tr></thead><tbody>
+          {[['Move', 'Arrows', 'Stick or D-pad'], ['Choose', 'Enter', 'A'], ['Back', 'Esc', 'B'], ['Switch tabs', 'Q and E', 'LB and RB'], ['End the day', 'N', 'Y'], ['Settings', 'O', 'Menu'], ['Pick an answer', '1 to 4', '']].map(([a, k, c]) => <tr key={a}><th scope="row">{a}</th><td>{k}</td><td>{c}</td></tr>)}
+        </tbody></table>
       </section>
       <section><h2>Your save</h2>
         <p className="note">Saves live on this device only. Copy yours to move it or keep a backup.</p>

@@ -4,6 +4,7 @@ import * as E from '../engine'
 import type { Action, RunState } from '../engine'
 import { play, type Sound } from '../platform/audio'
 import { buzz, type Buzz } from '../platform/haptics'
+import { pace } from './comfort'
 import type { Item } from './scenes/Person'
 
 /** What the player sees and hears after an action. It compares the state before and after, so the engine never knows about it. */
@@ -19,17 +20,18 @@ export const useFx = () => useSyncExternalStore((l) => (listeners.add(l), () => 
 
 let n = 1
 export const endMessage = (id: number) => fx.message?.id === id && set({ message: null })
+export const endTurn = () => set({ turn: null })
 export const endMoment = () => set({ moment: null })
 function moment(m: Omit<Moment, 'id'>) { set({ moment: { ...m, id: n++ } }) }
 function pose(p: Omit<Pose, 'id'>) {
   const id = n++
   set({ pose: { ...p, id } })
-  setTimeout(() => fx.pose?.id === id && set({ pose: null }), 2000)
+  setTimeout(() => fx.pose?.id === id && set({ pose: null }), pace(2000))
 }
 function turn(to: 'night' | 'morning', label: string) {
   const id = n++
   set({ turn: { id, to, label } })
-  setTimeout(() => fx.turn?.id === id && set({ turn: null }), 1500)
+  setTimeout(() => fx.turn?.id === id && set({ turn: null }), pace(1500))
 }
 export function badges(ids: string[]) {
   if (!ids.length) return

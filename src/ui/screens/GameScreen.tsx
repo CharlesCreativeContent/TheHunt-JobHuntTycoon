@@ -9,7 +9,7 @@ import { Count, Meter, money, Pips, Sheet } from '../bits'
 import { Icon } from '../Icon'
 import { coach } from '../coach'
 import { Messages } from '../Effects'
-import { useFx } from '../fx'
+import { endTurn, useFx } from '../fx'
 import { Scene, type Place, type Time } from '../scenes/Scene'
 import { Avatar, FRIEND_LOOK, type Face } from '../scenes/Person'
 import { changeSettings, dispatch, themeColors, useGame } from '../store'
@@ -74,7 +74,7 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
         <Scene place={pose?.place ?? placeOf(s)} time={time} theme={themeColors(g)} look={g.settings.look} friend={s.friend} friendFace={friendFace} mood={mood} weather={E.weatherOn(s)} cover={cover}
           asleep={night && s.slots <= 0 && !pose} item={pose ? pose.item : active === 'jobs' || active === 'resume' ? 'laptop' : night ? 'mug' : null} standing={pose?.standing} alone={s.phase === 'day' && s.slots < 2}
           notes={c ? c.level * 2 + 2 : Math.min(8, s.counts.study)} trophies={c?.level} savings={s.cash / E.DEPOSIT} rival={lead} team={c?.members.map((m) => m.look)} />
-        {fx.turn && <div className={`turn ${fx.turn.to}`} key={fx.turn.id} aria-hidden="true"><b>{fx.turn.label}</b></div>}
+        {fx.turn && <div className={`turn ${fx.turn.to}`} key={fx.turn.id} aria-hidden="true" onPointerDown={endTurn}><b>{fx.turn.label}</b></div>}
         <Messages calm={night && s.slots <= 0} />
         <div className="hud" ref={hud}>
           <span className="when"><b>{c ? `Week ${c.week}` : `Day ${s.day}`}</b><span>{c ? E.jobTitle(s) : `of ${E.ACT1_DAYS}`}</span></span>
@@ -88,7 +88,7 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
         {c ? (
           <><Meter label="Performance" value={c.perf} tone="gold" /><Meter label="Standing" value={c.standing} mark={E.PROMOTION[c.level]?.standing} /><Meter label="Stress" value={c.stress} tone="rose" lowIsGood /></>
         ) : (
-          <><Meter label="Energy" value={s.energy} max={E.maxEnergy(s)} tone="gold" /><Meter label="Morale" value={s.morale} /><Meter label={`${FRIEND[s.friend].name}'s patience`} value={s.patience} tone="violet" /></>
+          <><Meter label="Energy" value={s.energy} max={E.maxEnergy(s)} tone="gold" /><Meter label="Morale" value={s.morale} /><Meter label={g.settings.text === 3 ? 'Patience' : `${FRIEND[s.friend].name}'s patience`} value={s.patience} tone="violet" /></>
         )}
       </div>
       <div className="panel">

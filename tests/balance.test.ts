@@ -41,3 +41,10 @@ test.each(careers)('$path: executive is reachable, and every run ends', ({ all }
   expect(all.every((a) => a.meta.wins === 1)).toBe(true)
   for (const a of all) for (const r of a.runs) expect(r.end).not.toBeNull()
 })
+test('each difficulty is easier or harder in the right order, and all can be won', () => {
+  const M = 90
+  const homes = (['gentle', 'standard', 'tough'] as const).map((difficulty) => Array.from({ length: M }, (_, i) => playRun(E.newMeta(), PATHS[i % 3], EXPERT, i * 7919 + 1, { difficulty })).filter((s) => s.milestones.includes('movedIn')).length / M)
+  expect(homes[0]).toBeGreaterThan(homes[1] + 0.3)
+  expect(homes[1]).toBeGreaterThan(homes[2])
+  for (let i = 0; i < 9; i++) expect(playCareer(PATHS[i % 3], EXPERT, i + 40, 25, { difficulty: 'tough' }).meta.wins).toBe(1)
+}, 60_000)

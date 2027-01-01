@@ -7,10 +7,11 @@ import type { Action, Meta, PathId, RunState } from '../engine'
 import { play, setVolume } from '../platform/audio'
 import { setHaptics } from '../platform/haptics'
 import { claimTab, keepSaves, storage, type Slot } from '../platform/storage'
+import { applyComfort, type Comfort } from './comfort'
 import { badges, clearFx, react } from './fx'
 import { DEFAULT_LOOK, type Look } from './scenes/Person'
 
-export interface Settings { untimed: boolean; theme: string; look: Look; music: number; effects: number; vibration: boolean; /** The guided first days. */ guide: boolean }
+export interface Settings extends Comfort { difficulty: E.Difficulty; untimed: boolean; theme: string; look: Look; music: number; effects: number; vibration: boolean; /** The guided first days. */ guide: boolean }
 export interface Game {
   ready: boolean
   run: RunState | null
@@ -25,7 +26,7 @@ export interface Game {
   elsewhere: boolean
 }
 const SLOTS: Slot[] = ['run', 'meta', 'wallet', 'settings']
-const defaults: Settings = { untimed: false, theme: DEFAULT_THEME, look: DEFAULT_LOOK, music: 0.6, effects: 0.8, vibration: true, guide: true }
+const defaults: Settings = { untimed: false, theme: DEFAULT_THEME, look: DEFAULT_LOOK, music: 0.6, effects: 0.8, vibration: true, guide: true, difficulty: 'standard', text: 1, contrast: false, calm: false, fast: false }
 let state: Game = { ready: false, run: null, meta: E.newMeta(), wallet: newWallet(), settings: defaults, saveFailed: false, recovered: null, elsewhere: false }
 const listeners = new Set<() => void>()
 
@@ -35,6 +36,7 @@ function set(patch: Partial<Game>) {
   if (state.settings !== before.settings || !before.ready) {
     setVolume(state.settings.music, state.settings.effects)
     setHaptics(state.settings.vibration)
+    applyComfort(state.settings)
   }
   listeners.forEach((l) => l())
   for (const slot of SLOTS) {
@@ -50,6 +52,7 @@ function readSettings(raw: unknown): Settings {
   const s = { ...defaults, ...(raw as Partial<Settings> | null) }
   const look = { ...DEFAULT_LOOK, ...s.look }
   for (const k of Object.keys(DEFAULT_LOOK) as (keyof Look)[]) if (!Number.isInteger(look[k]) || look[k] < 0) look[k] = DEFAULT_LOOK[k]
+  if (!E.DIFFICULTY[s.difficulty]) s.difficulty = 'standard'
   return { ...s, look }
 }
 export async function loadGame() {
@@ -83,7 +86,7 @@ export function dispatch(action: Action) {
 export function startRun(path: PathId, friend: string) {
   clearFx()
   if (state.meta.runs) keepSaves()
-  set({ run: E.newRun(state.meta, path, friend, (Math.random() * 2 ** 31) | 0) })
+  set({ run: E.newRun(state.meta, path, friend, (Math.random() * 2 ** 31) | 0, { difficulty: state.settings.difficulty }) })
 }
 export const clearRun = () => { clearFx(); set({ run: null }) }
 export function buyLesson(id: string) {

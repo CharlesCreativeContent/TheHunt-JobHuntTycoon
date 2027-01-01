@@ -37,6 +37,10 @@ npm run dev
 | `src/platform` | Saving, sound, vibration, back button, purchases: the parts that touch the device |
 | `src/ui` | Screens, mini-games, and the drawn rooms. `fx.ts` turns each change in the game into sound and motion. |
 
+### Controls and comfort
+
+Everything can be played by touch, keyboard, or controller. `platform/input.ts` moves focus between whatever controls are on screen, so new screens work without extra code. Put answers in `.choices` or `.replies` to give them number keys. Text size, contrast, motion, and animation speed are attributes on the root element, set in `ui/comfort.ts`.
+
 ### Tuning difficulty
 
 The main dials are:
@@ -46,6 +50,8 @@ The main dials are:
 - `SHIFTS` in `content/shifts.ts`: what each gig pays and gives
 - `DEEP` in `engine/reducer.ts`: how much a practice question is worth
 - `PROMOTION` in `engine/act2.ts`, and the rival and layoff numbers in `engine/rivals.ts`
+
+Gentle and Tough are sets of modifiers in `engine/difficulty.ts`. The targets below are for Standard.
 
 Run `npm run balance` after changing one. Expert bots should win about 12 to 18% of first runs and find their first home around run 3 to 5. They should lose Act 2 in about 10 to 25% of attempts.
 

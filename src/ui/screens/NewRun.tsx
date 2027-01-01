@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { FRIEND, PATHS, SKILLS } from '../../content'
-import { nextFriend, type PathId } from '../../engine'
+import { DIFFICULTIES, nextFriend, type PathId } from '../../engine'
 import { Page } from '../bits'
 import { Avatar } from '../scenes/Person'
 import { Creator } from './Creator'
 import { Scene } from '../scenes/Scene'
-import { startRun, themeColors, useGame } from '../store'
+import { changeSettings, startRun, themeColors, useGame } from '../store'
 
 const STORY = [
   { title: 'Tuesday, 9:02 a.m.', text: 'The video call is called "Quick Sync". There are 340 people on it. By 9:06 none of you work there.', place: 'cubicle', time: 'morning', mood: 'tired' },
@@ -44,6 +44,12 @@ export function NewRun({ onBack, onStart }: { onBack: () => void; onStart: () =>
           <button key={id} aria-pressed={path === id} className={`path${path === id ? ' on' : ''}`} onClick={() => setPath(id)}>
             <b>{PATHS[id].name}</b><span>{PATHS[id].blurb}</span><small>{PATHS[id].skills.map((s) => SKILLS[s].name).join(', ')}</small>
           </button>
+        ))}
+      </div>
+      <h2>How hard should it be?</h2>
+      <div className="paths levels" role="group" aria-label="Difficulty">
+        {DIFFICULTIES.map((d) => (
+          <button key={d.id} aria-pressed={g.settings.difficulty === d.id} className={`path${g.settings.difficulty === d.id ? ' on' : ''}`} onClick={() => changeSettings({ difficulty: d.id })}><b>{d.name}</b><span>{d.text}</span></button>
         ))}
       </div>
       {g.meta.wins > 0 && <p className="note">You have made executive {g.meta.wins === 1 ? 'once' : `${g.meta.wins} times`}, so the market is tougher now. Runs pay {g.meta.wins * 10}% more Experience.</p>}

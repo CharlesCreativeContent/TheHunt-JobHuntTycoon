@@ -9,7 +9,8 @@
 .night { --ink: #f3eefc; --soft: #bdb6dc; --bg: #25244c; --card: #35346a; --line: #4b4a88; --pop: #ffd166; --pop-ink: #2b1a05; --link: #8ee6d5; --well: #1d1c3e; --gold: #ffc64d; --teal: #5fd3c2; --rose: #ff7f8e; --violet: #b0a4f5; color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; }
 html { background: #1d2b3a; -webkit-text-size-adjust: 100%; }
-body { font: 16px/1.45 var(--body); color: var(--ink); background: #1d2b3a; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+html[data-text='2'] { font-size: 115%; } html[data-text='3'] { font-size: 130%; }
+body { font: 1rem/1.45 var(--body); color: var(--ink); background: #1d2b3a; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; touch-action: manipulation; text-align: left; }
 button:disabled { cursor: default; }

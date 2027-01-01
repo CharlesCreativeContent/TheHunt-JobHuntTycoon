@@ -24,7 +24,7 @@ export function Title({ open }: { open: (v: View) => void }) {
           <button onClick={() => open('lessons')}><Icon name="star" /> Life Lessons {g.meta.xp > 0 && <b>{g.meta.xp}</b>}</button>
           <button onClick={() => open('scrapbook')}><Icon name="book2" /> Scrapbook</button>
           <button onClick={() => open('decor')}><Icon name="brush" /> Style {balance(g.wallet).total > 0 && <b>{balance(g.wallet).total}</b>}</button>
-          <button onClick={() => open('settings')}><Icon name="gear" /> Settings</button>
+          <button className="to-settings" onClick={() => open('settings')}><Icon name="gear" /> Settings</button>
         </div>
       </div>
     </main>

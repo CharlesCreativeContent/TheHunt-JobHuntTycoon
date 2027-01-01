@@ -5,7 +5,7 @@
 @keyframes sway { 50% { transform: rotate(2deg); } }
 @keyframes zzz { 50% { transform: translate(4px, -5px); opacity: .5; } }
 .breathe { animation: breathe 3.6s ease-in-out infinite; } .drift { animation: drift 22s ease-in-out infinite; } .sway { animation: sway 6s ease-in-out infinite; } .zzz { animation: zzz 3s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { *, ::backdrop { animation: none !important; transition: none !important; } }
+[data-motion='less'] *, [data-motion='less'] ::backdrop { animation: none !important; transition: none !important; }
 
 @media (min-width: 900px), (min-width: 640px) and (max-height: 520px) {
   .game { grid-template-columns: minmax(0, 1.25fr) minmax(min(420px, 52vw), 1fr); grid-template-rows: 1fr auto auto; } .stage { grid-column: 1; grid-row: 1 / 3; height: auto; } .stats { grid-column: 1; grid-row: 3; padding: 18px 28px 22px; align-content: center; } .panel { grid-column: 2; grid-row: 1 / 3; padding: 22px 24px; } .panel > .corp { margin: -22px -24px; padding: 22px 24px 28px; } .dock { grid-column: 2; grid-row: 3; padding: 10px 24px; }
@@ -47,7 +47,7 @@
 .confetti i { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 2px; animation: fall 2.800s linear infinite; } @keyframes fall { to { transform: translateY(110vh) rotate(700deg); } }
 @keyframes coach { 50% { box-shadow: 0 0 0 5px var(--pop); } } [data-coach] { border-radius: 16px; }
 .action:hover:not(.dim), .choices button:hover { filter: brightness(1.03); } .panel > * { animation: rise .28s both; }
-@media (prefers-reduced-motion: reduce) { .confetti, .turn { display: none; } }
+[data-motion='less'] :is(.confetti, .turn) { display: none; }
 
 @media (min-width: 640px) and (max-height: 520px) {
   .stats { padding: 8px 14px 10px; } .panel { padding: 12px 14px; } .panel > .corp { margin: -12px -14px; padding: 12px 14px 20px; } .dock { padding: 6px 14px; } .dock nav button { min-height: 44px; } .next { min-height: 44px; }
@@ -56,7 +56,7 @@
 
 /* Messages and gains */
 .messages { position: absolute; inset: auto 0 8px; display: grid; justify-items: center; padding: 0 10px; pointer-events: none; }
-.message { background: #1d2b3af2; color: #fff; padding: 8px 15px; border-radius: 15px; max-width: 460px; font-weight: 600; font-size: .95rem; line-height: 1.3; box-shadow: 0 4px 16px #0005; animation: rise .22s both; pointer-events: auto; } .message.good { background: #14605c; } .message.bad { background: #a02f3f; }
+.message { background: #1d2b3af2; color: #fff; padding: 8px 15px; border-radius: 15px; max-width: 460px; font-weight: 600; font-size: min(.95rem, 4.9vw); line-height: 1.3; box-shadow: 0 4px 16px #0005; animation: rise .22s both; pointer-events: auto; } .message.good { background: #14605c; } .message.bad { background: #a02f3f; }
 .message.badge { background: #ffd166; color: #2b1a05; display: flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 750; }
 .message button { min-height: 44px; margin: -8px -9px -8px 6px; padding: 0 14px; color: #ffd166; font-weight: 700; }
 .gain { font-weight: 800; } .meter .gain.up { color: color-mix(in srgb, var(--teal) 70%, var(--ink)); } .meter .gain.down { color: color-mix(in srgb, var(--rose) 75%, var(--ink)); } .cash .gain.up { color: #8ef0d8; } .cash .gain.down { color: #ffb0a8; }
@@ -72,3 +72,20 @@
 .shifts { gap: 8px; } .shift { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: 18px; padding: 10px 14px 10px 10px; box-shadow: 0 3px 0 var(--line); min-height: 62px; transition: transform .12s, box-shadow .12s; } .shift:active { transform: translateY(3px); box-shadow: none; } .shift.dim { opacity: .55; box-shadow: none; }
 .shift .action-icon { flex: none; } .shift-body { flex: 1; min-width: 0; display: grid; font-size: .88rem; color: var(--soft); } .shift-body b { font: 750 1.02rem/1.2 var(--display); color: var(--ink); } .shift-pay { display: grid; justify-items: end; font-variant-numeric: tabular-nums; } .shift-pay b { font: 750 1.15rem var(--display); } .shift-pay small { font-size: .8rem; color: var(--soft); white-space: nowrap; }
 .drill-q { font-weight: 650; font-size: 1.1rem; } .sheet pre { background: #1b2433; color: #d8f5ec; padding: 12px 14px; border-radius: 12px; overflow-x: auto; font: 15px/1.5 ui-monospace, Menlo, monospace; } .choices .right { background: #c9eedb; color: #0b5537; } .choices .wrong { background: #f8d3d3; color: #7d1f2b; } .sheet .after .primary { flex: none; }
+
+/* Comfort */
+[data-speed='fast'] .turn { animation-duration: .6s; } [data-speed='fast'] :is(.turn b, .moment, .moment-body, .story-text > *, .panel > *, .sheet[open]) { animation-duration: .14s; animation-delay: 0s; }
+[data-contrast='high'] { --ink: #000; --soft: #222; --bg: #fff; --card: #fff; --line: #000; --link: #003f44; --well: #ddd; --teal: #005f5b; --gold: #8a5300; --rose: #a3001d; --violet: #3c2f91; }
+[data-contrast='high'] .night { --ink: #fff; --soft: #f0f0f0; --bg: #000; --card: #000; --line: #fff; --link: #9ff5e6; --well: #333; --teal: #6ff0dc; --gold: #ffd166; --rose: #ff9daa; --violet: #cfc6ff; }
+[data-contrast='high'] :is(.corp, .sheet) { --ink: #000; --soft: #222; --line: #000; --well: #e4e4e4; }
+[data-contrast='high'] :is(.action, .shift, .card, .path, .lesson, .toggle, .advice, .choices button, .replies button, .listing, .next, .secondary, .primary, .corp-btn, .seg label.on) { outline: 2px solid var(--line); outline-offset: -2px; } [data-contrast='high'] .dim { opacity: 1; outline-style: dashed; }
+[data-contrast='high'] :is(.secondary:disabled, [aria-disabled='true'], .lines button) { opacity: 1; }
+
+/* Keyboard and controller */
+:is([data-input='keys'], [data-input='pad']) :is(button, summary, input, textarea):focus { outline: 4px solid #ff8a00; outline-offset: 2px; box-shadow: 0 0 0 2px #1d2b3a; z-index: 2; }
+:is([data-input='keys'], [data-input='pad']) :is(.seg label, .swatches label, .faces label):has(:focus) { outline: 4px solid #ff8a00; }
+button, summary, label { scroll-margin: 14px; }
+[data-input='keys'] { --next: 'N'; --prev: 'Q'; --fwd: 'E'; } [data-input='pad'] { --next: 'Y'; --prev: 'LB'; --fwd: 'RB'; }
+:is([data-input='keys'], [data-input='pad']) .next::before, :is([data-input='keys'], [data-input='pad']) .dock nav::before, :is([data-input='keys'], [data-input='pad']) .dock nav::after { font: 700 .8rem/1 var(--body); border: 2px solid currentColor; border-radius: 7px; padding: 3px 6px; align-self: center; } :is([data-input='keys'], [data-input='pad']) .next::before { content: var(--next); order: 2; } :is([data-input='keys'], [data-input='pad']) .next .icon { order: 3; }
+:is([data-input='keys'], [data-input='pad']) .dock nav::before { content: var(--prev); color: var(--soft); } :is([data-input='keys'], [data-input='pad']) .dock nav::after { content: var(--fwd); color: var(--soft); }
+.pick { flex-wrap: wrap; } .pick .seg { flex: 1 1 15rem; } .toggle .seg input { width: 0; height: 0; } .keys { width: 100%; table-layout: fixed; overflow-wrap: anywhere; border-collapse: collapse; background: var(--card); border-radius: 18px; overflow: hidden; } .keys :is(th, td) { text-align: left; padding: 8px clamp(6px, 2vw, 14px); font-size: min(1rem, 4.9vw); font-weight: 500; } .keys thead th { color: var(--soft); font-size: .88rem; } .keys tbody th { font-weight: 650; } .keys tr + tr, .keys tbody tr { border-top: 1px solid var(--line); }

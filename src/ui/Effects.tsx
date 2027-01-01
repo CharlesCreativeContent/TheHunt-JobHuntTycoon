@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { onUpdate } from '../platform/lifecycle'
+import { pace } from './comfort'
 import { endMessage, endMoment, nextBadge, useFx } from './fx'
 import { Icon } from './Icon'
 import { Avatar } from './scenes/Person'
@@ -46,8 +47,8 @@ export function Effects() {
     // A modal dialog, so it opens above any sheet that appeared at the same time.
     if (!box.current?.open) box.current?.showModal()
     // A short pause, so the tap that caused it can't also dismiss it.
-    const a = setTimeout(() => setReady(true), 500)
-    const b = setTimeout(endMoment, 5200)
+    const a = setTimeout(() => setReady(true), pace(500))
+    const b = setTimeout(endMoment, pace(5200))
     return () => { clearTimeout(a); clearTimeout(b) }
   }, [m?.id])
   return (

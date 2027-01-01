@@ -391,6 +391,130 @@ async function savesAndRecovery() {
   await d.ctx.close()
 }
 
+/** One way to play without touching the screen. `reach` moves focus there one step at a time, as a player would. */
+type Press = (what: 'up' | 'down' | 'left' | 'right' | 'choose' | 'back' | 'next' | 'tab') => Promise<void>
+function hands(page: playwright.Page, press: Press) {
+  const reach = async (name: string | RegExp) => {
+    const want = page.getByRole('button', { name }).first()
+    await want.waitFor()
+    for (let i = 0; i < 45; i++) {
+      const way = await want.evaluate((e) => {
+        const at = document.activeElement!
+        if (at === e) return 'here' as const
+        const a = at.getBoundingClientRect(), b = e.getBoundingClientRect()
+        if (at === document.body) return 'down' as const
+        if (b.top >= a.bottom - 6) return 'down' as const
+        if (b.bottom <= a.top + 6) return 'up' as const
+        return b.left > a.left ? 'right' as const : 'left' as const
+      })
+      if (way === 'here') return press('choose')
+      await press(way)
+    }
+    throw new Error(`could not reach ${name}. Focus is on: ${await page.evaluate(() => document.activeElement?.textContent?.slice(0, 60))}`)
+  }
+  return reach
+}
+async function withoutTouch(kind: 'keys' | 'pad') {
+  const { page, save, shot, ctx } = await open({ width: 1280, height: 800 })
+  const press: Press = kind === 'keys'
+    ? (w) => page.keyboard.press({ up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', choose: 'Enter', back: 'Escape', next: 'n', tab: 'e' }[w])
+    : async (w) => {
+      // A pretend controller: hold one button for a few frames, then let go.
+      await page.evaluate(async (b) => {
+        const w = window as unknown as { pad?: { buttons: { pressed: boolean }[] } }
+        if (!w.pad) {
+          w.pad = { connected: true, index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) } as never
+          navigator.getGamepads = () => [w.pad] as never
+          dispatchEvent(new Event('gamepadconnected'))
+        }
+        const frames = (n: number) => new Promise<void>((done) => { const f = () => (n-- ? requestAnimationFrame(f) : done()); f() })
+        w.pad!.buttons[b].pressed = true
+        await frames(3)
+        w.pad!.buttons[b].pressed = false
+        await frames(3)
+      }, { up: 12, down: 13, left: 14, right: 15, choose: 0, back: 1, next: 3, tab: 5 }[w])
+    }
+  const reach = hands(page, press)
+  const phase = async () => (await save('run')).phase as string
+  await reach('Settings')
+  await shot(`${kind}-settings`)
+  await press('back')
+  await reach('Start the hunt')
+  for (const b of ['Next', 'Next', 'Move in', /^Business/, /^Gentle/, 'Start day one']) await reach(b)
+  assert.deepEqual([(await save('run')).difficulty, (await save('run')).path], ['gentle', 'business'])
+  await press('down')
+  await press('choose')
+  await reach('Get up')
+  await reach(/Search the board/)
+  await shot(`${kind}-today`)
+  await press('tab')
+  await reach('Quick Apply')
+  assert.equal((await save('run')).apps.length, 1)
+  await press('next')
+  assert.equal(await phase(), 'night')
+  await reach(/^Rest/)
+  // Play on to a job, a home, and the first week of Act 2, whatever comes up on the way.
+  const s = base()
+  for (const k in s.skills) s.skills[k as E.SkillId] = 9
+  s.cash = 9000
+  const app = E.sendApplication(s, { ...s.listings[0], company: 'crumbly' })
+  Object.assign(app, { status: 'interview', round: 2, day: 10, lift: 8 })
+  await page.evaluate((r) => localStorage.setItem('thehunt.run', JSON.stringify(r)), s)
+  await page.reload()
+  await reach(/Continue: day 9/)
+  await press('tab')
+  await reach(/Go to the interview/)
+  await reach('Sit down')
+  while (await phase() === 'interview') {
+    const game = (await save('run')).interview.game as E.MiniGame
+    for (const r of game.rounds) {
+      if ('cards' in r) { for (const p of 'STAR') await reach(r.cards.find((c) => c.part === p)!.text); await reach('Tell the story') }
+      else if (kind === 'keys') await page.keyboard.press(String(1 + ('mood' in r ? r.replies.findIndex((x) => E.scoreReply(r.mood, x.style) === 1) : 'options' in r ? r.answer : r.replies.findIndex((x) => x.value === 1))))
+      else await reach('mood' in r ? r.replies.find((x) => E.scoreReply(r.mood, x.style) === 1)!.text : 'options' in r ? r.options[r.answer] : r.replies.find((x) => x.value === 1)!.text)
+      await reach(/^(Next)$/)
+    }
+    await reach('Hear the decision')
+  }
+  await page.locator('.moment').waitFor()
+  await press('back')
+  await reach(/Accept/)
+  await page.locator('.moment').waitFor()
+  await press('back')
+  await page.locator('.moment').waitFor({ state: 'detached' })
+  for (let i = 0; i < 4 && (await page.locator('.dock nav [aria-current]').textContent()) !== 'Today'; i++) await press('tab')
+  await reach(/View apartments/)
+  await reach(/^Sign/)
+  await reach('Start the job')
+  for (let i = 0; i < 8 && await phase() !== 'day'; i++) { await press('down'); await press('choose'); await page.waitForTimeout(150) }
+  assert.deepEqual([(await save('run')).act, await phase()], [2, 'day'])
+  await shot(`${kind}-work`)
+  await press('next')
+  assert.equal(await phase(), 'night')
+  await ctx.close()
+}
+const keyboardOnly = () => withoutTouch('keys')
+const controllerOnly = () => withoutTouch('pad')
+
+/** Every main screen at the largest text, in high contrast, with fast animations and less motion. */
+async function comfort() {
+  await Promise.all([[320, 568], [390, 844], [430, 932], [768, 1024], [844, 390], [1280, 800]].map(async ([width, height]) => {
+    const settings = { text: 3, contrast: true, calm: true, fast: true, guide: false }
+    const s = base()
+    Object.assign(E.sendApplication(s, { ...s.listings[0], id: 900, company: 'crumbly' }), { status: 'interview', day: 10 })
+    const { click, shot, ctx } = await open({ width, height }, { run: s, settings })
+    await shot('comfort-title')
+    await click('Settings')
+    await shot('comfort-settings')
+    await click('Back')
+    await click(/Continue/)
+    await shot('comfort-today')
+    for (const t of [/^Jobs/, /^Resume/, /^People/, /^You$/]) { await click(t); await shot(`comfort-${String(t).replace(/\W/g, '').toLowerCase()}`) }
+    await click(/Head home/)
+    await shot('comfort-night')
+    await ctx.close()
+  }))
+}
+
 async function otherSizes() {
   for (const size of [{ width: 320, height: 568 }, { width: 430, height: 932 }, { width: 768, height: 1024 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
     const wallet = { v: 1, owned: [], entries: [{ id: 'a', earned: 15, purchased: 0, reason: '', at: 0 }] }
@@ -420,7 +544,7 @@ async function otherSizes() {
   }
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, otherSizes }
+const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, otherSizes, keyboardOnly, controllerOnly, comfort }
 // Name some scenarios to run only those: npm run e2e -- climb firstRun
 const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
 const results = await Promise.allSettled(chosen.map((k) => SCENARIOS[k]()))
