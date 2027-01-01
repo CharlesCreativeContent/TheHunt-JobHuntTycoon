@@ -26,6 +26,8 @@ jobs:
         with: { name: the-hunt-android-test-app, path: android/app/build/outputs/apk/debug/app-debug.apk }
       - name: Start an emulator
         run: |
+          export ANDROID_AVD_HOME=$HOME/.android/avd # Both tools must look for the phone in the same place
+          mkdir -p $ANDROID_AVD_HOME
           sudo chmod 666 /dev/kvm
           sdk=$ANDROID_HOME/cmdline-tools/latest/bin
           $sdk/sdkmanager emulator platform-tools "system-images;android-36;google_apis;x86_64" < /dev/null > /dev/null
