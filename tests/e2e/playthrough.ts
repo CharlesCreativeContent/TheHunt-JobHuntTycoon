@@ -702,7 +702,12 @@ async function otherSizes() {
 const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, hostBadge, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus }
 // Name some scenarios to run only those: npm run e2e -- climb firstRun
 const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
-const results = await Promise.allSettled(chosen.map((k) => SCENARIOS[k]()))
+// A few at a time. All at once starves a small machine, and screens stop drawing long enough for taps to time out.
+const results: PromiseSettledResult<void>[] = []
+const queue = chosen.map((k, i) => [k, i] as const)
+await Promise.all(Array.from({ length: 4 }, async () => {
+  for (let next = queue.shift(); next; next = queue.shift()) [results[next[1]]] = await Promise.allSettled([SCENARIOS[next[0]]()])
+}))
 await browser.close()
 server.httpServer.close()
 results.forEach((r, i) => console.log(r.status === 'fulfilled' ? 'ok  ' : 'FAIL', chosen[i], r.status === 'rejected' ? r.reason : ''))
