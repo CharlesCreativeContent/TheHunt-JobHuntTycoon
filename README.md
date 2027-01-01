@@ -74,6 +74,12 @@ Run `npm run balance` after changing one. Expert bots should win about 12 to 18%
 
 Raise `SAVE_VERSION` in `engine/helpers.ts`, upgrade old saves in `migrateRun` in `engine/meta.ts`, and add a fixture next to `tests/fixtures/save-v1.json`.
 
+## Web release
+
+The game is live at https://job-hunt-tycoon.netlify.app, on the Netlify site `job-hunt-tycoon`. `netlify.toml` holds the build, caching, and security headers. The browser tests run under the same content policy, so a blocked script or font fails the checks.
+
+`scripts/share.mjs` takes the picture shown when someone shares the link.
+
 ## Wrap it for iOS and Android
 
 Capacitor is already configured. These commands need Node 24 or newer. iOS also needs a Mac with Xcode, and Android needs Android Studio.
