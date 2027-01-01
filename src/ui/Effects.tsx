@@ -1,9 +1,39 @@
 import { useEffect, useRef, useState } from 'react'
-import { endMoment, nextBadge, useFx } from './fx'
+import { onUpdate } from '../platform/lifecycle'
+import { endMessage, endMoment, nextBadge, useFx } from './fx'
+import { Icon } from './Icon'
 import { Avatar } from './scenes/Person'
 import { useGame } from './store'
 
-/** Everything that floats above the screens: gains, achievements, and big moments. */
+/**
+ * The one place for messages. It sits over the floor of the scene, where it can't cover a button, an answer, or a face.
+ * Results of an action show at once. Achievements queue, and wait while a big moment or a mini-game is on screen.
+ */
+export function Messages({ calm = true }: { /** False in the middle of a day, when an update must not interrupt. */ calm?: boolean }) {
+  const fx = useFx()
+  const [update, setUpdate] = useState(false)
+  useEffect(() => onUpdate(() => setUpdate(true)), [])
+  const m = fx.moment ? null : fx.message
+  const badge = fx.moment || m ? undefined : fx.badges[0]
+  useEffect(() => {
+    if (!m) return
+    const t = setTimeout(() => endMessage(m.id), Math.max(3800, m.text.length * 65))
+    return () => clearTimeout(t)
+  }, [m])
+  useEffect(() => {
+    if (!badge) return
+    const t = setTimeout(nextBadge, 3400)
+    return () => clearTimeout(t)
+  }, [badge])
+  return (
+    <div className="messages" role="status" aria-live="polite">
+      {m ? <p key={m.id} className={`message ${m.tone}`}>{m.text}</p>
+        : badge ? <p key={badge} className="message badge"><Icon name="star" /><span><span>Achievement: </span>{badge}</span></p>
+          : update && calm ? <p className="message">New version ready. <button onClick={() => location.reload()}>Update</button></p> : null}
+    </div>
+  )
+}
+/** Full-screen moments: an offer, a job, a promotion. */
 export function Effects() {
   const fx = useFx()
   const g = useGame()
@@ -20,17 +50,8 @@ export function Effects() {
     const b = setTimeout(endMoment, 5200)
     return () => { clearTimeout(a); clearTimeout(b) }
   }, [m?.id])
-  // Achievements wait for a big moment to finish, then show one at a time.
-  const badge = m ? undefined : fx.badges[0]
-  useEffect(() => {
-    if (!badge) return
-    const t = setTimeout(nextBadge, 3400)
-    return () => clearTimeout(t)
-  }, [badge])
   return (
     <>
-      <div className="floats" aria-hidden="true">{fx.floats.map((f) => <b key={f.id} className={f.tone} style={{ left: f.x, top: f.y }}>{f.text}</b>)}</div>
-      {badge && <p className="badge-pop" role="status" key={badge}><span>Achievement</span>{badge}</p>}
       {m && (
         <dialog ref={box} className={`moment ${m.kind}`} key={m.id} aria-label={m.title} onClick={() => ready && endMoment()} onCancel={(e) => { e.preventDefault(); endMoment() }}>
           <span className="rays" aria-hidden="true" />

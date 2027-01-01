@@ -256,6 +256,8 @@ export interface RunState {
   report: string[]
   /** Result of the last action, shown as a toast. `n` changes each time. */
   toast: { n: number; text: string; tone: 'good' | 'bad' | 'plain' } | null
+  /** Recent messages, newest last, so a missed one can be read again. */
+  log: { at: number; text: string }[]
   milestones: string[]
   end: { reason: EndReason; xp: number } | null
   /** Full days in a row, and whether today still counts as one. */

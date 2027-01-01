@@ -3,7 +3,9 @@ import { promotionBlockers, topSkill, PROMOTION } from './act2'
 import { interviewOpen, resumeMatch } from './hiring'
 import { routineUnlocked } from './run'
 import { hasRoutine, routineSlots } from './helpers'
-import type { RunState } from './types'
+import { SKILLS } from '../content'
+import { lessonStatus } from './meta'
+import type { Meta, RunState, SkillId } from './types'
 
 /** One line on the most useful thing to do next. It also names the current bottleneck. */
 export function advice(s: RunState): string {
@@ -39,4 +41,40 @@ export function advice(s: RunState): string {
   if (best < 0.45) return 'Nothing fits your resume well. Apply to the best match, and fix the resume tonight.'
   if (s.cash < 40) return 'Money is tight. A gig keeps food on the table.'
   return 'Apply to your best matches. You will hear back in 1 to 3 days.'
+}
+
+export interface LookBack { good: string[]; bottleneck: string; lesson: string | null }
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** What went well in a finished run, what held it back, and the Life Lesson that would help most. */
+export function lookBack(s: RunState, meta: Meta): LookBack {
+  const good: string[] = []
+  const n = s.counts
+  const interviews = s.apps.filter((a) => a.round > 1 || ['interview', 'offer', 'hired'].includes(a.status) || a.note.includes('needed') || a.note.startsWith('So close') || a.note.startsWith('They asked')).length
+  const best = (Object.entries(s.skills) as [SkillId, number][]).sort((a, b) => b[1] - a[1])[0]
+  if (s.career?.goalsMet) good.push(`You met ${plural(s.career.goalsMet, 'quarterly goal')}.`)
+  if (n.interviewWin) good.push(`You passed ${plural(n.interviewWin, 'interview')}.`)
+  if (s.contacts.length >= 2) good.push(`You know ${plural(s.contacts.length, 'new person', 'new people')}.`)
+  if (best[1] >= 3) good.push(`${SKILLS[best[0]].name} reached level ${best[1]}.`)
+  if (s.routines.owned.length) good.push(`You had ${plural(s.routines.owned.length, 'routine')} doing the boring parts.`)
+  if (s.challengesDone) good.push(`You finished ${plural(s.challengesDone, 'recruiter challenge')}.`)
+
+  const [bottleneck, wanted]: [string, string[]] = (() => {
+    switch (s.end?.reason) {
+      case 'executive': return ['Nothing. You made it.', []]
+      case 'burnout': return ['Stress. Rest two evenings in a row whenever it passes 60.', ['boundaries', 'guest']]
+      case 'laidoff': return ['Standing. Coffee with a boss before a layoff round cuts your risk the most.', ['calm', 'muscle', 'boundaries']]
+      case 'patience': return ['Your friend ran out of patience. One evening of chores buys about a week.', ['guest']]
+    }
+    if (s.act === 2) return ['You still had road ahead of you.', ['boundaries', 'calm']]
+    if (s.job) return ['Money. You had the job, but not the deposit in time.', ['sock', 'rates', 'deposit']]
+    if (s.milestones.includes('firstOffer')) return ['Time. The offer came, but you never started.', ['draft', 'calm']]
+    if (n.apply < 12) return [`Too few applications. You sent ${n.apply}, and strong runs send 30 or more.`, ['stamina', 'routine', 'draft']]
+    if (interviews < n.apply * 0.2) return [`Replies. Only ${interviews} of ${n.apply} applications led to an interview. Match your resume to the listing first.`, ['draft', 'oldfriend', 'muscle']]
+    return [`Interviews. You got ${interviews} and passed ${n.interviewWin}. Study the skills on the listing before you go.`, ['muscle', 'calm', 'focus']]
+  })()
+  // The first one they can learn now, or else the one to save up for.
+  const open = wanted.map((id) => ({ id, ...lessonStatus(meta, id) })).filter((l) => !l.maxed && !l.locked)
+  const lesson = (open.find((l) => l.canBuy) ?? open[0])?.id ?? null
+  return { good: good.slice(0, 3), bottleneck, lesson }
 }

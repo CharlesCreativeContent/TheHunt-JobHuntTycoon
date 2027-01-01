@@ -67,6 +67,12 @@ export function You({ run: s }: { run: RunState }) {
           {s.breaks.map((b) => <li key={b}><b>{BREAK[b].name}</b><span>{BREAK[b].text}</span></li>)}
         </ul>
       </section>
+      {s.log.length > 0 && (
+        <section>
+          <h2>Recent messages</h2>
+          <ul className="log">{[...s.log].reverse().slice(0, 12).map((l, i) => <li key={s.log.length - i}><b>{c ? 'Week' : 'Day'} {l.at}</b><span>{l.text}</span></li>)}</ul>
+        </section>
+      )}
     </>
   )
 }

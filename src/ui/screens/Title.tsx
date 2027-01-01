@@ -1,5 +1,6 @@
 import { balance } from '../../economy/wallet'
 import type { View } from '../App'
+import { Messages } from '../Effects'
 import { Icon } from '../Icon'
 import { Scene } from '../scenes/Scene'
 import { themeColors, useGame } from '../store'
@@ -10,7 +11,7 @@ export function Title({ open }: { open: (v: View) => void }) {
   const time = hour < 6 || hour >= 19 ? 'night' : hour < 10 ? 'morning' : 'day'
   return (
     <main className="title">
-      <div className="title-scene"><Scene place="couch" time={time} theme={themeColors(g)} item="laptop" look={g.settings.look} friend={g.run?.friend ?? 'sam'} friendFace="happy" mood="calm" /></div>
+      <div className="title-scene"><Scene place="couch" time={time} theme={themeColors(g)} item="laptop" look={g.settings.look} friend={g.run?.friend ?? 'sam'} friendFace="happy" mood="calm" /><Messages /></div>
       <div className="title-panel">
         <h1>The Hunt</h1>
         <p>No job. No apartment. One couch, thirty days.</p>

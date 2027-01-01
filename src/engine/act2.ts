@@ -4,6 +4,7 @@ import { makeInterview } from './hiring'
 import { pickEvent } from './events'
 import { countGoal, layoffs, makeMembers, makeRival, quarter, rivalWeek } from './rivals'
 import { int, roll, sample, shuffle } from './rng'
+import type { Part } from './hiring'
 import type { Apartment, Career, EndReason, ProjectCard, RunState } from './types'
 
 export const WEEK_SLOTS = 3
@@ -99,13 +100,13 @@ export function promotionBlockers(s: RunState): string[] {
 export function promotionEdge(s: RunState, hop = false) {
   const c = s.career!
   const p = PROMOTION[c.level]
-  const parts = [
-    { label: 'Top career skill', value: Math.min(16, Math.round((topSkill(s) / p.skill) * 14)) },
-    { label: 'People skill', value: Math.min(8, s.skills.talk) },
+  const parts: Part[] = [
+    { label: 'Top career skill', value: Math.min(16, Math.round((topSkill(s) / p.skill) * 14)), tip: 'Study your strongest skill. Worth up to 16.' },
+    { label: 'People skill', value: Math.min(8, s.skills.talk), tip: 'One point a level, up to 8.' },
     hop
       ? { label: 'Reputation there', value: clamp(Math.round((s.rep[c.hopOffer ?? ''] ?? 0) / 4), -12, 12) }
-      : { label: 'Standing', value: Math.round(c.standing / 9) },
-    { label: 'Stress', value: -Math.round(c.stress / 14) },
+      : { label: 'Standing', value: Math.round(c.standing / 9), tip: 'Coffee with the right people. Worth up to 11.' },
+    { label: 'Stress', value: -Math.round(c.stress / 14), tip: 'Rest before you ask.' },
     { label: 'Perks', value: mod(s, 'interview') },
   ].filter((x) => x.value !== 0)
   return { parts, total: parts.reduce((t, x) => t + x.value, 0), need: p.mark + (hop ? 4 : 0) + s.heat * 3 }

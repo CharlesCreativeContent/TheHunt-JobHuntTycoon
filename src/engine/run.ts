@@ -28,7 +28,7 @@ export function newRun(meta: Meta, path: PathId, friend: string, seed: number): 
     counts: { browse: 0, apply: 0, gig: 0, study: 0, chat: 0, interviewWin: 0, rejected: 0 },
     apartments: [], job: null, networking: null, networkingDay: 0, interview: null, event: null, seenEvents: [],
     challenge: null, challengesDone: 0, career: null,
-    report: [], toast: null, milestones: [], end: null,
+    report: [], toast: null, log: [], milestones: [], end: null,
     streak: 0, fullDay: false, story: { base: meta.stories[friend] ?? 0, seen: 0 }, negotiation: null, avoid: meta.recentEvents,
   }
   s.cash += mod(s, 'startCash')

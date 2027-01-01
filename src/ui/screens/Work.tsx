@@ -2,7 +2,7 @@ import { COMPANY, SKILLS } from '../../content'
 import * as E from '../../engine'
 import type { RunState } from '../../engine'
 import { GOALS, RIVAL_STYLE } from '../../content'
-import { ActionCard, Meter } from '../bits'
+import { ActionCard, Meter, Why } from '../bits'
 import { Avatar } from '../scenes/Person'
 import { dispatch } from '../store'
 import { SkillList } from './You'
@@ -18,7 +18,7 @@ export function Work({ run: s }: { run: RunState }) {
   const promo = (
     <section className="card promo">
       <h2>Next: {E.jobTitle(s, Math.min(4, c.level + 1))}</h2>
-      {blockers.length ? <><p>Before you can ask, you need:</p><ul>{blockers.map((b) => <li key={b}>{b}</li>)}</ul></> : <p>You bring {edge.total} points and need {edge.need}. A perfect interview adds {E.PLAY_POINTS}.</p>}
+      {blockers.length ? <><p>Before you can ask, you need:</p><ul>{blockers.map((b) => <li key={b}>{b}</li>)}</ul></> : <Why summary={<>You bring <b>{edge.total}</b> of {edge.need} points. The interview adds up to {E.PLAY_POINTS}.</>} parts={edge.parts} />}
       <p className="fine">{late > 0 ? 'You have been at this level too long. Standing fades faster every week.' : `The company expects a promotion within ${1 - late} week${late === 0 ? '' : 's'}.`}</p>
       {s.phase === 'day' && <button className="primary wide" disabled={!!blockers.length} aria-disabled={out} onClick={() => dispatch({ type: 'promotion' })}>Ask for the promotion (1 slot)</button>}
     </section>

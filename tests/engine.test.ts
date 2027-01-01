@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { BULLETS, EVENTS, LESSONS, MOODS, PATHS, pathSkills, QUESTIONS } from '../src/content'
 import fixture from './fixtures/save-v1.json'
+import fixture2 from './fixtures/save-v2.json'
 import * as E from '../src/engine'
 import type { Action, RunState } from '../src/engine'
 
@@ -295,4 +296,31 @@ test('content is complete', () => {
   for (const e of EVENTS) for (const c of e.choices) expect(c.chance === undefined).toBe(c.fail === undefined)
   for (const l of LESSONS) if (l.needs) expect(LESSONS.some((x) => x.id === l.needs)).toBe(true)
   for (const q of QUESTIONS) expect(Object.keys(q.a)).toHaveLength(4)
+})
+
+test.each([['version 1', fixture], ['version 2', fixture2]])('a run saved by %s loads and plays on to its end', async (_, f) => {
+  const { decide, SENSIBLE } = await import('./bots')
+  for (const raw of [f.act1, f.act2]) {
+    let s = E.migrateRun(raw)!
+    expect(s.v).toBe(E.SAVE_VERSION)
+    expect(s.cash).toBe(raw.cash)
+    const r = { rng: 3 }
+    for (let i = 0; i < 4000 && s.phase !== 'ended'; i++) s = E.reduce(s, decide(s, SENSIBLE, r))
+    expect(s.end).not.toBeNull()
+    expect(E.lookBack(s, E.migrateMeta(f.meta)).bottleneck).toBeTruthy()
+  }
+})
+test('odds shown to the player are the odds the game uses', () => {
+  const s = atDay()
+  for (const l of s.listings) {
+    const m = E.resumeMatch(s, l).score
+    const sum = E.replyParts(s, l, m).reduce((t, p) => t + p.value, 0)
+    expect(E.replyChance(s, l, m)).toBeCloseTo(Math.min(0.95, Math.max(0.03, sum)))
+  }
+})
+test('looking back suggests a lesson that can be learned', () => {
+  const s = run({ type: 'endRun' })(atDay())
+  const meta = E.recordRun(E.newMeta(), s)
+  const { lesson } = E.lookBack(s, meta)
+  expect(lesson && E.lessonStatus(meta, lesson).locked).toBe(false)
 })

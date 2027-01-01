@@ -1,4 +1,4 @@
-import { GROUP, BLURBS, BULLET, COMPANIES, COMPANY, INTERVIEWERS, MOODS, NAMES, PATHS, QUESTIONS, QUIZ, STORIES } from '../content'
+import { GROUP, BLURBS, BULLET, COMPANIES, COMPANY, INTERVIEWERS, MOODS, NAMES, PATHS, QUESTIONS, QUIZ, SKILLS, STORIES } from '../content'
 import { changeRep, clamp, milestone, mod } from './helpers'
 import { int, pick, roll, sample, shuffle, type HasRng } from './rng'
 import type { Application, GameKind, InterviewState, Listing, MiniGame, PathId, RunState, Style } from './types'
@@ -40,8 +40,21 @@ export function resumeMatch(s: Pick<RunState, 'bullets' | 'tone' | 'skills'>, l:
   return { score, reqs, trait, tone }
 }
 
+/** One reason behind a number the player sees. `tip` says how to improve it. */
+export interface Part { label: string; value: number; tip?: string }
+
+/** The reasons behind a reply chance, from 0 to 1 each. */
+export function replyParts(s: RunState, l: Listing, match: number): Part[] {
+  return [
+    { label: 'Resume fit', value: match * 0.58, tip: 'Show the skills and the trait they ask for, in the tone they like.' },
+    { label: 'Reputation there', value: (s.rep[l.company] ?? 0) * 0.004, tip: 'It grows when you meet their people and show up on time.' },
+    { label: 'Referral', value: l.referral ? 0.3 : 0 },
+    { label: 'Perks', value: mod(s, 'reply') },
+    { label: 'The pile of other applicants', value: -0.04 - s.heat * 0.03 },
+  ].filter((p) => p.value !== 0)
+}
 export function replyChance(s: RunState, l: Listing, match: number, auto = false) {
-  const base = -0.04 + match * 0.58 + (s.rep[l.company] ?? 0) * 0.004 + (l.referral ? 0.3 : 0) + mod(s, 'reply') - s.heat * 0.03
+  const base = replyParts(s, l, match).reduce((t, p) => t + p.value, 0)
   return clamp(auto ? base * 0.55 : base, 0.03, 0.95)
 }
 
@@ -114,11 +127,11 @@ export function makeInterview(s: RunState, target: InterviewState['target'], com
 export function interviewEdge(s: RunState, app: Application) {
   const l = app.listing
   const fit = l.reqs.reduce((t, r) => t + Math.min(1, s.skills[r.skill] / r.level), 0) / l.reqs.length
-  const parts = [
-    { label: 'Skills for the role', value: Math.round(fit * 30) },
-    { label: 'Morale', value: Math.round(s.morale / 12) },
-    { label: 'People skill', value: Math.min(8, s.skills.talk) },
-    { label: 'Reputation there', value: Math.round((s.rep[l.company] ?? 0) / 4) },
+  const parts: Part[] = [
+    { label: 'Skills for the role', value: Math.round(fit * 30), tip: `Study ${l.reqs.map((r) => `${SKILLS[r.skill].name} to ${r.level}`).join(' and ')} for all 30.` },
+    { label: 'Morale', value: Math.round(s.morale / 12), tip: 'Rest the night before. Worth up to 8.' },
+    { label: 'People skill', value: Math.min(8, s.skills.talk), tip: 'One point a level, up to 8.' },
+    { label: 'Reputation there', value: Math.round((s.rep[l.company] ?? 0) / 4), tip: 'It grows when you meet their people and do well in their interviews.' },
     { label: 'Perks', value: mod(s, 'interview') },
     { label: 'Referral', value: l.referral ? 5 : 0 },
   ].filter((p) => p.value !== 0)

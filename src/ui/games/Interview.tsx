@@ -60,6 +60,7 @@ export function Interview({ run: s }: { run: RunState }) {
           <p className="pitch">"{COMPANY[iv.company].pitch}"</p>
           <h2>{RULES[game.kind].name}</h2><p>{RULES[game.kind].text}</p>
           {(game.kind === 'star' || game.kind === 'skill') && <p className="fine">{timed ? 'Each round is timed. You can turn timers off in Settings.' : 'Timers are off.'}</p>}
+          <p className="stake">{edge.total + E.PLAY_POINTS < edge.need ? `You bring ${edge.total} points and they want ${edge.need}. Even a perfect interview falls short, but a near miss still teaches you something.` : edge.total >= edge.need ? `You bring ${edge.total} points and they want ${edge.need}. Just show up and be yourself.` : `You bring ${edge.total} points and they want ${edge.need}. Earn ${edge.need - edge.total} of ${E.PLAY_POINTS} in the room.`}</p>
           <button className="corp-btn wide" onClick={() => setStep('play')}>Sit down</button>
         </div>
       )}
@@ -70,7 +71,7 @@ export function Interview({ run: s }: { run: RunState }) {
       {step === 'result' && (
         <div className="iv-body">
           <h2>How it adds up</h2>
-          <ul className="tally"><li><span>How you did today</span><b>+{played}</b></li>{edge.parts.map((p) => <li key={p.label}><span>{p.label}</span><b>{p.value > 0 ? '+' : ''}{p.value}</b></li>)}
+          <ul className="tally"><li><span>How you did today</span><b>+{played}</b></li>{edge.parts.map((p) => <li key={p.label}><span>{p.label}{p.tip && played + edge.total < edge.need && <small>{p.tip}</small>}</span><b>{p.value > 0 ? '+' : ''}{p.value}</b></li>)}
             <li className="total"><span>Total</span><b>{played + edge.total}</b></li><li><span>They are looking for</span><b>{edge.need}</b></li></ul>
           {!!app?.lies && <p className="fine">You stretched {app.lies} claim{app.lies > 1 ? 's' : ''}. They may still check.</p>}
           <button className="corp-btn wide" onClick={() => dispatch({ type: 'finishInterview', score })}>Hear the decision</button>

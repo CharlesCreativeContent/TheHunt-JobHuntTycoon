@@ -59,7 +59,7 @@ export function Head({ look, face = 'calm', asleep }: { look: Look; face?: Face;
       {look.style === 2 && [[-24, -6], [24, -6], [-26, 6], [26, 6]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="9" fill={hair} />)}
       {look.style === 3 && <><circle cx="0" cy="-35" r="12" fill={hair} /><path d="M-8-38q8-7 15 0" stroke="#fff" opacity=".2" strokeWidth="3" fill="none" strokeLinecap="round" /></>}
       <ellipse cx="-24" cy="5" rx="5" ry="6" fill={skin} /><ellipse cx="24" cy="5" rx="5" ry="6" fill={skin} /><ellipse cx="24" cy="5" rx="5" ry="6" fill="#5a1f2b" opacity=".13" />
-      <path d="M-23-6C-23-31 23-31 23-6V7C23 22 11 30 0 30S-23 22-23 7Z" fill={skin} />
+      <path data-face="" d="M-23-6C-23-31 23-31 23-6V7C23 22 11 30 0 30S-23 22-23 7Z" fill={skin} />
       <path d="M23-6V7C23 22 11 30 0 30 11 26 17 16 17 5S17-15 13-22C20-18 23-12 23-6Z" fill="#5a1f2b" opacity=".13" />
       <circle cx="-14" cy="12" r="5" fill="#e0565b" opacity={face === 'happy' ? 0.3 : 0.16} /><circle cx="13" cy="12" r="5" fill="#e0565b" opacity={face === 'happy' ? 0.3 : 0.16} />
       {FRONT[look.style] && <path d={FRONT[look.style]} fill={hair} />}

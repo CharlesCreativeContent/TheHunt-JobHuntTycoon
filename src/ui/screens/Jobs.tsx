@@ -1,7 +1,7 @@
 import { COMPANY, SKILLS, TONES, TRAITS } from '../../content'
 import * as E from '../../engine'
 import type { Application, Listing, RunState } from '../../engine'
-import { Logo, money } from '../bits'
+import { Logo, money, Why } from '../bits'
 import { dispatch } from '../store'
 
 const repWord = (n: number) => (n <= -15 ? 'They remember you, and not fondly' : n < 0 ? 'A little wary of you' : n >= 15 ? 'They like you here' : n > 0 ? 'They have heard of you' : '')
@@ -18,7 +18,8 @@ function ListingCard({ s, l }: { s: RunState; l: Listing }) {
         {m.reqs.map((r) => <li key={r.skill} className={r.value >= 1 ? 'ok' : r.covered ? 'part' : ''}>{SKILLS[r.skill].name} {r.level}</li>)}
         <li className={m.trait ? 'ok' : ''}>{TRAITS[l.trait].name}</li><li className={m.tone ? 'ok' : ''}>{TONES[COMPANY[l.company].likes].name} tone</li>
       </ul>
-      <footer><span><b>{Math.round(chance * 100)}%</b> chance of a reply<br /><small>{left <= 0 ? 'Closes tonight' : `Closes in ${left} day${left > 1 ? 's' : ''}`}{repWord(s.rep[l.company] ?? 0) && `. ${repWord(s.rep[l.company] ?? 0)}`}</small></span>
+      <Why summary={<><b>{Math.round(chance * 100)}%</b> chance of a reply</>} unit="%" parts={E.replyParts(s, l, m.score).map((p) => ({ ...p, value: p.value * 100 }))} />
+      <footer><span><small>{left <= 0 ? 'Closes tonight' : `Closes in ${left} day${left > 1 ? 's' : ''}`}{repWord(s.rep[l.company] ?? 0) && `. ${repWord(s.rep[l.company] ?? 0)}`}</small></span>
         <button className="corp-btn" aria-disabled={s.phase !== 'day' || (!s.applyCredit && s.slots <= 0)} disabled={s.phase !== 'day'} onClick={() => dispatch({ type: 'apply', listing: l.id })}>{s.phase === 'day' ? 'Quick Apply' : 'Apply by day'}</button></footer>
     </article>
   )
@@ -41,7 +42,7 @@ export function Jobs({ run: s }: { run: RunState }) {
             {a.status === 'interview' ? (
               <>
                 <p>{a.note}. {open ? (a.day === s.day ? 'Today is the last day to go.' : 'Go today or tomorrow.') : 'It opens tomorrow.'}</p>
-                <p className="fine">You bring {edge.total} points and need {edge.need}. A perfect interview adds {E.PLAY_POINTS}.</p>
+                <Why summary={<>You bring <b>{edge.total}</b> of {edge.need} points. The interview adds up to {E.PLAY_POINTS}.</>} parts={edge.parts} />
                 <button className="corp-btn wide" disabled={s.phase !== 'day' || !open} aria-disabled={s.slots <= 0} onClick={() => dispatch({ type: 'startInterview', listing: a.listing.id })}>{s.phase === 'day' ? 'Go to the interview (1 slot)' : 'Interviews are by day'}</button>
               </>
             ) : s.job ? <p>You already have a job.</p> : (

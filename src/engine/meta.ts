@@ -71,7 +71,7 @@ export const newAchievements = (meta: Meta, run: RunState | null) => ACHIEVEMENT
 /** Brings an older save up to date, or returns null when it cannot be read. */
 export function migrateRun(raw: unknown): RunState | null {
   const r = raw as RunState | null
-  if (!r || typeof r !== 'object' || !(r.v === 1 || r.v === SAVE_VERSION) || !r.skills || !r.phase || !Array.isArray(r.breaks) || !FRIEND[r.friend]) return null
+  if (!r || typeof r !== 'object' || !(r.v >= 1 && r.v <= SAVE_VERSION) || !r.skills || !r.phase || !Array.isArray(r.breaks) || !FRIEND[r.friend]) return null
   const lists = [r.listings, r.apps, r.contacts, r.bullets, r.apartments, r.report, r.milestones, r.seenEvents, r.breakChoices, r.routines?.owned, r.routines?.active]
   const numbers = [r.rng, r.day, r.slots, r.cash, r.energy, r.morale, r.patience, ...Object.values(r.skills)]
   if (!lists.every(Array.isArray) || !numbers.every(Number.isFinite) || !r.counts || !r.rep || !r.study || !PATHS[r.path] || (r.act === 2 && !r.career)) return null
@@ -79,7 +79,7 @@ export function migrateRun(raw: unknown): RunState | null {
   s.breaks = s.breaks.filter((b) => BREAK[b])
   if (s.v === 1) {
     // Version 2 added streaks, friend stories, negotiation, rivals, reviews, and named teams.
-    Object.assign(s, { v: SAVE_VERSION, streak: 0, fullDay: false, story: { base: 0, seen: 0 }, negotiation: null, avoid: [] })
+    Object.assign(s, { v: 2, streak: 0, fullDay: false, story: { base: 0, seen: 0 }, negotiation: null, avoid: [] })
     const c = s.career as (Career & { team?: number }) | null
     if (c) {
       Object.assign(c, { members: [], rival: null, lostTo: 0, goal: null, goalChoices: [], goalsMet: 0, reviewDue: false, cuts: c.week + 10 })
@@ -88,6 +88,7 @@ export function migrateRun(raw: unknown): RunState | null {
       delete c.team
     }
   }
+  if (s.v === 2) Object.assign(s, { v: SAVE_VERSION, log: [] })
   if (s.event && !EVENT[s.event]) {
     s.event = null
     if (s.phase === 'event') s.phase = 'day'

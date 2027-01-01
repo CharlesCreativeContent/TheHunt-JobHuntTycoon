@@ -7,6 +7,7 @@ import type { View } from '../App'
 import { Count, Meter, money, Pips, Sheet } from '../bits'
 import { Icon } from '../Icon'
 import { coach } from '../coach'
+import { Messages } from '../Effects'
 import { useFx } from '../fx'
 import { Scene, type Place, type Time, type Weather } from '../scenes/Scene'
 import { Avatar, FRIEND_LOOK, type Face } from '../scenes/Person'
@@ -75,17 +76,18 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
           asleep={night && s.slots <= 0 && !pose} item={pose ? pose.item : active === 'jobs' || active === 'resume' ? 'laptop' : night ? 'mug' : null} standing={pose?.standing} alone={s.phase === 'day' && s.slots < 2}
           notes={c ? c.level * 2 + 2 : Math.min(8, s.counts.study)} trophies={c?.level} savings={s.cash / 2500} rival={lead} team={c?.members.map((m) => m.look)} />
         {fx.turn && <div className={`turn ${fx.turn.to}`} key={fx.turn.id} aria-hidden="true"><b>{fx.turn.label}</b></div>}
+        <Messages calm={night && s.slots <= 0} />
         <div className="hud" ref={hud}>
           <span className="when"><b>{c ? `Week ${c.week}` : `Day ${s.day}`}</b><span>{c ? E.jobTitle(s) : `of ${E.ACT1_DAYS}`}</span></span>
           {s.streak > 0 && <span className="streak" title="Full days in a row"><Icon name="bolt" size={17} /><b>{s.streak}</b><span className="sr">full days in a row</span></span>}
-          <span className="cash"><Count value={s.cash} format={money} /></span>
+          <span className="cash"><Count value={s.cash} format={money} gain={(d) => `${d > 0 ? '+' : '-'}${money(Math.abs(d))}`} /></span>
           <button className="icon-btn tickets" aria-label={`Style, ${balance(g.wallet).total} Golden Tickets`} onClick={() => open('decor')}><Icon name="ticket" /><b>{balance(g.wallet).total}</b></button>
           <button className="icon-btn" aria-label="Settings" onClick={() => open('settings')}><Icon name="gear" /></button>
         </div>
       </div>
       <div className="stats">
         {c ? (
-          <><Meter label="Performance" value={c.perf} tone="gold" /><Meter label="Standing" value={c.standing} mark={E.PROMOTION[c.level]?.standing} /><Meter label="Stress" value={c.stress} tone="rose" /></>
+          <><Meter label="Performance" value={c.perf} tone="gold" /><Meter label="Standing" value={c.standing} mark={E.PROMOTION[c.level]?.standing} /><Meter label="Stress" value={c.stress} tone="rose" lowIsGood /></>
         ) : (
           <><Meter label="Energy" value={s.energy} max={E.maxEnergy(s)} tone="gold" /><Meter label="Morale" value={s.morale} /><Meter label={`${FRIEND[s.friend].name}'s patience`} value={s.patience} tone="violet" /></>
         )}
@@ -131,7 +133,7 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
       {s.phase === 'event' && s.event && (
         <Sheet title={EVENT[s.event].title} key={s.event}>
           <p>{EVENT[s.event].text}</p>
-          <div className="choices">{EVENT[s.event].choices.map((ch, i) => <button key={i} onClick={() => dispatch({ type: 'choose', index: i })}><b>{ch.label}</b>{ch.chance !== undefined && <span>Could go either way</span>}</button>)}</div>
+          <div className="choices">{EVENT[s.event].choices.map((ch, i) => <button key={i} onClick={() => dispatch({ type: 'choose', index: i })}><b>{ch.label}</b>{ch.chance !== undefined && <span>{Math.round(ch.chance * 100)}% chance it works out</span>}</button>)}</div>
         </Sheet>
       )}
       {s.phase === 'movein' && (
@@ -145,19 +147,4 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
       )}
     </div>
   )
-}
-
-export function Toast({ run }: { run: RunState }) {
-  const [seen, setSeen] = useState(run.toast?.n ?? 0)
-  const n = run.toast?.n ?? 0
-  // A message from the last screen is old news on the next one.
-  const shown = useRef(n)
-  useEffect(() => { if (shown.current === n) setSeen(n); shown.current = n }, [run.phase])
-  useEffect(() => { shown.current = n }, [n])
-  useEffect(() => {
-    if (n === seen) return
-    const t = setTimeout(() => setSeen(n), Math.max(3800, (run.toast?.text.length ?? 0) * 65))
-    return () => clearTimeout(t)
-  }, [n, seen, run.toast])
-  return <div className="toast-area" role="status" aria-live="polite">{run.toast && n !== seen && <p key={n} className={`toast ${run.toast.tone}`}>{run.toast.text}</p>}</div>
 }

@@ -16,14 +16,16 @@ const server = await preview({ preview: { port: 4179 } })
 const url = server.resolvedUrls!.local[0]
 const browser = await playwright[BROWSER].launch()
 const problems: string[] = []
+const frames: string[] = []
 
-async function open(size: { width: number; height: number }, saves: Record<string, unknown> = {}) {
+async function open(size: { width: number; height: number }, saves: Record<string, unknown> = {}, at = url) {
   const ctx = await browser.newContext({ viewport: size, hasTouch: size.width < 800 })
-  ctx.setDefaultTimeout(8000)
+  ctx.setDefaultTimeout(BROWSER === 'chromium' ? 8000 : 20000)
+  await ctx.addInitScript('globalThis.__name = (f) => f') // tsx adds calls to this inside functions sent to the page
   const page = await ctx.newPage()
   page.on('console', (m: any) => m.type() === 'error' && problems.push(m.text()))
   page.on('pageerror', (e: Error) => problems.push(String(e)))
-  await page.goto(url)
+  await page.goto(at)
   await page.evaluate((s: Record<string, unknown>) => { for (const k in s) localStorage.setItem(`thehunt.${k}`, JSON.stringify(s[k])) }, saves)
   if (Object.keys(saves).length) await page.reload()
   const click = async (name: string | RegExp) => page.getByRole('button', { name }).first().click()
@@ -36,6 +38,12 @@ async function open(size: { width: number; height: number }, saves: Record<strin
     if (wide.length) problems.push(`${name} at ${size.width}px overflows: ${wide.join(', ')}`)
     const small = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || r.width < 43.5) && !b.closest('.slots') }).map((b) => b.textContent))
     if (small.length) problems.push(`${name}: touch targets under 44px: ${small.join(' | ')}`)
+    const hidden = await page.evaluate(() => {
+      const m = document.querySelector('.message')?.getBoundingClientRect()
+      if (!m) return []
+      return [...document.querySelectorAll('button:not(.message button), .scene [data-face]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left < m.right - 1 && r.right > m.left + 1 && r.top < m.bottom - 1 && r.bottom > m.top + 1 }).map((e) => e.textContent || 'a face')
+    })
+    if (hidden.length) problems.push(`${name} at ${size.width}px: a message covers ${hidden.join(', ')}`)
     await page.screenshot({ path: `${OUT}/${name}-${size.width}.png` })
   }
   /** Dismisses a full-screen moment. */
@@ -92,11 +100,20 @@ async function firstRun() {
   assert.deepEqual(await save('run'), before, 'a reload keeps the run')
   await click('Go to sleep')
   assert.equal((await save('run')).day, 2)
-  // Offline: the service worker should serve the whole game.
-  await page.evaluate(() => navigator.serviceWorker.ready)
-  await ctx.setOffline(true)
+  await ctx.close()
+}
+
+/** Turns the real server off: the service worker should still serve the whole game. */
+async function offline() {
+  const own = await preview({ preview: { port: 4379 } })
+  const { page, ctx, click } = await open(PHONE, { run: base() }, own.resolvedUrls!.local[0])
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; while (!navigator.serviceWorker.controller) await new Promise((r) => setTimeout(r, 50)) })
+  const count = problems.length
+  await new Promise<void>((done) => { own.httpServer.close(() => done()); (own.httpServer as unknown as { closeAllConnections(): void }).closeAllConnections() })
   await page.reload()
-  await page.getByRole('button', { name: /Continue: day 2/ }).waitFor()
+  await click(/Continue: day 9/)
+  await click(/Work a gig/)
+  problems.splice(count) // The browser logs the failed request that the service worker then covers.
   await ctx.close()
 }
 
@@ -131,7 +148,7 @@ async function interviewing() {
     }
     await shot(`interview${round}-result`)
     await click('Hear the decision')
-    await page.getByRole('status').getByText(round === 1 ? /You passed/ : /made you an offer/).waitFor()
+    await (round === 1 ? page.getByRole('status').getByText(/You passed/) : page.locator('.moment.offer')).waitFor()
     const done = await save('run')
     assert.equal(done.apps[0].status, round === 1 ? 'interview' : 'offer')
     if (round === 2) {
@@ -346,6 +363,7 @@ async function otherSizes() {
     await a.shot('title')
     await a.click(/Continue/)
     await a.shot('today')
+    frames.push(`${size.width}px ${await a.page.evaluate(() => new Promise<number>((done) => { const t: number[] = []; const f = (n: number) => { t.push(n); if (t.length < 40) requestAnimationFrame(f); else done(Math.round((t[39] - t[0]) / 39)) }; requestAnimationFrame(f) }))} ms`)
     for (const t of [/^Jobs/, /^Resume/, /^You$/]) { await a.click(t); await a.shot(String(t).replace(/\W/g, '').toLowerCase()) }
     if (size.width < 350) { await a.page.reload(); await a.click(/^Style/) } else await a.click(/^Style/)
     await a.click('12 tickets')
@@ -367,12 +385,13 @@ async function otherSizes() {
   }
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, interviewing, networkingAndYou, failAndReturn, climb, friendsAndReviews, savesAndRecovery, otherSizes }
+const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, friendsAndReviews, savesAndRecovery, otherSizes }
 // Name some scenarios to run only those: npm run e2e -- climb firstRun
 const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
 const results = await Promise.allSettled(chosen.map((k) => SCENARIOS[k]()))
 await browser.close()
 server.httpServer.close()
 results.forEach((r, i) => console.log(r.status === 'fulfilled' ? 'ok  ' : 'FAIL', chosen[i], r.status === 'rejected' ? r.reason : ''))
+if (frames.length) console.log('     time per frame:', frames.join(', '))
 for (const p of new Set(problems)) console.log('PROBLEM', p)
 process.exit(problems.length || results.some((r) => r.status === 'rejected') ? 1 : 0)

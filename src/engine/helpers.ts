@@ -2,7 +2,7 @@ import { BREAK, FRIEND, LESSONS, MILESTONES } from '../content'
 import { PATHS } from '../content/skills'
 import type { Effect, Meta, ModKey, Mods, RunState, SkillId } from './types'
 
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 export const ACT1_DAYS = 30
 export const DAY_SLOTS = 3
 export const NIGHT_SLOTS = 2
@@ -31,8 +31,13 @@ export const gigEnergy = (s: RunState) => 23 + mod(s, 'gigEnergy')
 export const foodCost = (s: RunState) => Math.max(0, 12 + mod(s, 'food'))
 export const mainSkill = (s: RunState): SkillId => PATHS[s.path].skills[0]
 
+/** Adds a line to the message history. */
+export function remember(s: RunState, text: string) {
+  s.log = [...s.log, { at: s.career ? s.career.week : s.day, text }].slice(-24)
+}
 export function toast(s: RunState, text: string, tone: 'good' | 'bad' | 'plain' = 'plain') {
   s.toast = { n: (s.toast?.n ?? 0) + 1, text, tone }
+  remember(s, text)
 }
 export function milestone(s: RunState, id: keyof typeof MILESTONES & string) {
   if (!s.milestones.includes(id)) s.milestones.push(id)
