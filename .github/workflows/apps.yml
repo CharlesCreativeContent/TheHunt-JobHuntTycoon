@@ -5,12 +5,10 @@ on:
     branches: [main]
 permissions:
   contents: read
-concurrency:
-  group: apps-${{ github.ref }}
-  cancel-in-progress: false # A phone test takes minutes, so a new push waits for it
 jobs:
   android:
     runs-on: ubuntu-24.04
+    concurrency: { group: 'apps-android-${{ github.ref }}', cancel-in-progress: true }
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -47,7 +45,8 @@ jobs:
         with: { name: android-screens, path: tests/native/output, if-no-files-found: ignore }
   ios:
     runs-on: macos-26
-    timeout-minutes: 40
+    concurrency: { group: 'apps-ios-${{ github.ref }}', cancel-in-progress: true }
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

@@ -9,16 +9,22 @@ xcrun simctl boot "$phone" || true
 xcrun simctl bootstatus "$phone" -b
 xcrun simctl install "$phone" "$app"
 
-# Opens the app and waits until the screen shows the given text.
+swiftc -O tests/native/read-screen.swift -o "$out/read-screen"
+echo "reader built after $SECONDS s"
+
+# Opens the app and waits until the screen shows the given text. The quick reader goes first, because the
+# accurate one can take minutes on a build machine. Each read has a time limit.
 expect() {
   xcrun simctl terminate "$phone" $id 2>/dev/null || true
   xcrun simctl launch "$phone" $id
-  for _ in $(seq 20); do
-    sleep 3
+  for level in fast fast fast accurate fast accurate; do
+    sleep 5
     xcrun simctl io "$phone" screenshot "$out/ios-$1.png" >/dev/null 2>&1
-    if swift tests/native/read-screen.swift "$out/ios-$1.png" > "$out/text" && grep -qi "$2" "$out/text"; then echo "ok   $1 shows: $2"; return; fi
+    perl -e 'alarm 240; exec @ARGV' "$out/read-screen" "$out/ios-$1.png" $level > "$out/text" 2>/dev/null || true
+    echo "$1: $level read after $SECONDS s: $(tr '\n' '|' < "$out/text")"
+    if grep -qiE "$2" "$out/text"; then echo "ok   $1 shows: $2"; return; fi
   done
-  echo "FAIL $1 never showed: $2"; cat "$out/text"; exit 1
+  echo "FAIL $1 never showed: $2"; exit 1
 }
 expect title "Start the hunt"
 # A save placed in native storage must be found, which proves the app reads it.
