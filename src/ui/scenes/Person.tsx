@@ -69,10 +69,10 @@ export function Head({ look, face = 'calm', asleep }: { look: Look; face?: Face;
       <path d="M1 5q4 5-1 6" stroke="#5a1f2b" opacity=".45" strokeWidth="2" strokeLinecap="round" fill="none" />
       <g stroke={INK} strokeWidth="2.400" strokeLinecap="round" fill="none"><path d={BROW[face][0]} /><path d={BROW[face][1]} /></g>
       {asleep ? <path d="M-14 3q4 3 8 0M6 3q4 3 8 0" stroke={INK} strokeWidth="2.400" strokeLinecap="round" fill="none" /> : (
-        <g className="blink">
+        <g className="blink"><g className="glance-about">
           <ellipse cx="-10" cy="2.500" rx={wide ? 3.7 : 3} ry={face === 'tired' ? 2.2 : wide ? 4.7 : 3.9} fill={INK} /><ellipse cx="10" cy="2.500" rx={wide ? 3.7 : 3} ry={face === 'tired' ? 2.2 : wide ? 4.7 : 3.9} fill={INK} />
           <circle cx="-9" cy="1" r="1.100" fill="#fff" /><circle cx="11" cy="1" r="1.100" fill="#fff" />
-          {face === 'tired' && <path d="M-14-.5h8M6-.5h8" stroke={INK} strokeWidth="2.200" strokeLinecap="round" />}
+          </g>{face === 'tired' && <path d="M-14-.5h8M6-.5h8" stroke={INK} strokeWidth="2.200" strokeLinecap="round" />}
         </g>
       )}
       {face === 'tired' && <path d="M-14 8q4 2 8 0M6 8q4 2 8 0" stroke="#5a1f2b" opacity=".3" strokeWidth="1.600" fill="none" strokeLinecap="round" />}
@@ -130,8 +130,8 @@ export interface PersonProps { look: Look; face?: Face; suit?: boolean; item?: I
 /** Sitting. The origin is the seat. */
 export const Seated = ({ look, face = 'calm', suit, item = null, legs = true }: PersonProps & { legs?: boolean }) => (
   <g>
-    {legs && <><path d="M-17 2q-9 18-4 42M17 2q9 18 4 42" stroke={suit ? '#27314d' : PANTS} strokeWidth="18" strokeLinecap="round" fill="none" /><path d="M-33 50q2-10 14-8v8ZM33 50q-2-10-14-8v8Z" fill="#f4efe2" stroke="#f4efe2" strokeWidth="3" strokeLinejoin="round" /></>}
-    <g className="breathe"><Torso look={look} face={face} suit={suit} /><Arms look={look} suit={suit} item={item} /></g>
+    {legs && <><path d="M-17 2q-9 18-4 42M17 2q9 18 4 42" stroke={suit ? '#27314d' : PANTS} strokeWidth="18" strokeLinecap="round" fill="none" /><path className="foot" d="M33 50q-2-10-14-8v8Z" fill="#f4efe2" stroke="#f4efe2" strokeWidth="3" strokeLinejoin="round" /><path d="M-33 50q2-10 14-8v8Z" fill="#f4efe2" stroke="#f4efe2" strokeWidth="3" strokeLinejoin="round" /></>}
+    <g className="breathe"><Torso look={look} face={face} suit={suit} /><g className="pose" key={item}><Arms look={look} suit={suit} item={item} /></g></g>
   </g>
 )
 /** Standing. The origin is between the feet. */
@@ -139,7 +139,7 @@ export const Standing = ({ look, face = 'calm', suit, item = null, walk }: Perso
   <g className={walk ? 'walk' : undefined}>
     <g stroke={suit ? '#27314d' : PANTS} strokeWidth="18" strokeLinecap="round"><path className="leg-a" d="M-11-62v52" /><path className="leg-b" d="M11-62v52" /></g>
     <g className="leg-a" ><path d="M-24 0q0-10 12-10h9V0Z" fill="#f4efe2" /></g><g className="leg-b"><path d="M24 0q0-10-12-10H3V0Z" fill="#f4efe2" /></g>
-    <g transform="translate(0 -62)"><g className="breathe"><Torso look={look} face={face} suit={suit} /><Arms look={look} suit={suit} item={item} /></g></g>
+    <g transform="translate(0 -62)"><g className="breathe"><Torso look={look} face={face} suit={suit} /><g className="pose" key={item}><Arms look={look} suit={suit} item={item} /></g></g></g>
   </g>
 )
 /** Asleep along a couch that is `w` wide. The origin is the seat, at the left arm. */

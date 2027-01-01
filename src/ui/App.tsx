@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { setTrack, type Track } from '../platform/audio'
+import { setFeel, setTrack, type Track } from '../platform/audio'
 import { Crash } from './Crash'
 import { Effects } from './Effects'
 import { clearRun, readRecovery, useGame, type Game } from './store'
@@ -34,6 +34,11 @@ function Main() {
   const [suggest, setSuggest] = useState<string | null>(null)
   const song = songFor(view, game)
   useEffect(() => { setTrack(game.elsewhere ? null : song) }, [song, game.elsewhere])
+  const { run } = game
+  const soft = view === 'game' && (run?.phase === 'story' || run?.phase === 'event' || run?.phase === 'drill' || run?.phase === 'movein')
+  // The last week on the couch, or the last weeks before the company loses patience.
+  const rush = view !== 'game' || !run || run.phase === 'ended' ? 0 : run.act === 1 ? Math.max(0, Math.min(1, (run.day - 22) / 7)) : run.career!.stress > 75 ? 0.6 : 0
+  useEffect(() => setFeel(soft, rush), [soft, rush])
   if (!game.ready) return <div className="loading" />
   if (game.elsewhere) return (
     <main className="crash"><h1>Playing somewhere else</h1><p>The game is open in a newer tab. Your progress is saved there.</p><button className="primary wide" onClick={() => location.reload()}>Play here instead</button></main>

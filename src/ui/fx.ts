@@ -12,8 +12,8 @@ import type { Item } from './scenes/Person'
 export interface Message { id: number; text: string; tone: 'good' | 'bad' | 'plain' }
 export interface Moment { id: number; kind: 'offer' | 'hired' | 'home' | 'promotion'; title: string; text: string }
 export interface Pose { id: number; item: Item; place?: 'street' | 'studio'; standing?: boolean }
-interface Fx { message: Message | null; moment: Moment | null; pose: Pose | null; badges: string[]; turn: { id: number; to: 'night' | 'morning'; label: string } | null }
-let fx: Fx = { message: null, moment: null, pose: null, badges: [], turn: null }
+interface Fx { message: Message | null; moment: Moment | null; pose: Pose | null; badges: string[]; turn: { id: number; to: 'night' | 'morning'; label: string } | null; feeling: { id: number; kind: 'cheer' | 'slump' } | null }
+let fx: Fx = { message: null, moment: null, pose: null, badges: [], turn: null, feeling: null }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<Fx>) => { fx = { ...fx, ...patch }; listeners.forEach((l) => l()) }
 export const useFx = () => useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), () => fx)
@@ -28,6 +28,12 @@ function pose(p: Omit<Pose, 'id'>) {
   set({ pose: { ...p, id } })
   setTimeout(() => fx.pose?.id === id && set({ pose: null }), pace(2000))
 }
+/** People in the room react to news. */
+function feel(kind: 'cheer' | 'slump') {
+  const id = n++
+  set({ feeling: { id, kind } })
+  setTimeout(() => fx.feeling?.id === id && set({ feeling: null }), pace(2200))
+}
 function turn(to: 'night' | 'morning', label: string) {
   const id = n++
   set({ turn: { id, to, label } })
@@ -40,7 +46,7 @@ export function badges(ids: string[]) {
   buzz('good')
 }
 export const nextBadge = () => set({ badges: fx.badges.slice(1) })
-export const clearFx = () => set({ message: null, moment: null, pose: null, turn: null })
+export const clearFx = () => set({ message: null, moment: null, pose: null, turn: null, feeling: null })
 
 const POSES: Partial<Record<Action['type'], Omit<Pose, 'id'>>> = {
   gig: { item: 'box', place: 'street' }, viewApartments: { item: 'keys', place: 'street' }, browse: { item: 'laptop' }, apply: { item: 'laptop' }, applyBest: { item: 'laptop' }, prep: { item: 'laptop' }, finishDrill: { item: 'book' }, study: { item: 'book' }, chores: { item: 'broom', standing: true },
@@ -77,6 +83,10 @@ export function react(a: Action, prev: RunState, s: RunState) {
   // A message from the last screen is old news on the next one.
   if (s.toast && s.toast.n !== prev.toast?.n) set({ message: { id: n++, text: s.toast.text, tone: s.toast.tone } })
   else if (s.phase !== prev.phase) set({ message: null })
+  const news = s.toast && s.toast.n !== prev.toast?.n ? s.toast.tone : null
+  const turnedDown = s.counts.rejected > prev.counts.rejected
+  if (level(s) > level(prev) || offer || (!prev.job && s.job) || s.challengesDone > prev.challengesDone || (c && pc && c.level > pc.level)) feel('cheer')
+  else if (turnedDown || s.streak < prev.streak - 1 || (news === 'bad' && used)) feel('slump')
   if (sound) play(sound)
   buzz(shake)
 }

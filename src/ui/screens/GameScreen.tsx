@@ -17,6 +17,7 @@ import { Negotiation } from '../games/Negotiation'
 import { Story } from './Story'
 import { Interview } from '../games/Interview'
 import { Networking } from '../games/Networking'
+import { Glance } from './Glance'
 import { Jobs } from './Jobs'
 import { People } from './People'
 import { Resume } from './Resume'
@@ -24,6 +25,8 @@ import { Today } from './Today'
 import { You } from './You'
 import { Work } from './Work'
 
+/** How a result shows on people's faces for a moment. */
+const FELT: Record<'cheer' | 'slump', { you: Face; friend: Face }> = { cheer: { you: 'happy', friend: 'happy' }, slump: { you: 'sad', friend: 'surprised' } }
 type Tab = 'today' | 'jobs' | 'resume' | 'people' | 'you'
 const TABS: { id: Tab; name: string; icon: string; act1?: boolean }[] = [
   { id: 'today', name: 'Today', icon: 'home' }, { id: 'jobs', name: 'Jobs', icon: 'case', act1: true }, { id: 'resume', name: 'Resume', icon: 'doc', act1: true },
@@ -60,6 +63,7 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
   const tip = g.settings.guide ? coach(s) : null
   const lead = c?.rival && !c.rival.ally ? { look: c.rival.look, face: (c.rival.perf >= 75 ? 'happy' : 'skeptical') as Face } : null
   const mood: Face = low ? 'tired' : (c ? c.stress < 30 : s.morale > 75) ? 'happy' : 'calm'
+  const felt = fx.feeling && FELT[fx.feeling.kind]
   const alerts = s.apps.filter((a) => a.status === 'offer' || E.interviewOpen(s, a)).length
   let body: ReactNode
   if (active === 'jobs') body = <Jobs run={s} />
@@ -70,8 +74,8 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
 
   return (
     <div className={`game ${night ? 'night' : 'daytime'}`}>
-      <div className="stage">
-        <Scene place={pose?.place ?? placeOf(s)} time={time} theme={themeColors(g)} look={g.settings.look} friend={s.friend} friendFace={friendFace} mood={mood} weather={E.weatherOn(s)} cover={cover}
+      <div className={`stage${fx.feeling ? ` ${fx.feeling.kind}` : ''}`}>
+        <Scene place={pose?.place ?? placeOf(s)} time={time} theme={themeColors(g)} look={g.settings.look} friend={s.friend} friendFace={felt?.friend ?? friendFace} mood={felt?.you ?? mood} weather={E.weatherOn(s)} cover={cover}
           asleep={night && s.slots <= 0 && !pose} item={pose ? pose.item : active === 'jobs' || active === 'resume' ? 'laptop' : night ? 'mug' : null} standing={pose?.standing} alone={s.phase === 'day' && s.slots < 2}
           notes={c ? c.level * 2 + 2 : Math.min(8, s.counts.study)} trophies={c?.level} savings={s.cash / E.DEPOSIT} rival={lead} team={c?.members.map((m) => m.look)} />
         {fx.turn && <div className={`turn ${fx.turn.to}`} key={fx.turn.id} aria-hidden="true" onPointerDown={endTurn}><b>{fx.turn.label}</b></div>}
@@ -91,6 +95,7 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
           <><Meter label="Energy" value={s.energy} max={E.maxEnergy(s)} tone="gold" /><Meter label="Morale" value={s.morale} /><Meter label={g.settings.text === 3 ? 'Patience' : `${FRIEND[s.friend].name}'s patience`} value={s.patience} tone="violet" /></>
         )}
       </div>
+      <Glance run={s} />
       <div className="panel">
         {tip ? (
           <div className="tip" role="status"><Avatar look={FRIEND_LOOK[s.friend]} face="happy" size={52} /><div><p>{tip.text}</p><button onClick={() => changeSettings({ guide: false })}>Skip the tips</button></div></div>

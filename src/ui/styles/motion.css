@@ -94,3 +94,20 @@ button, summary, label { scroll-margin: 14px; }
 .waiting { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 46px; padding: 8px 16px; border-radius: 16px; background: #34475a; color: #fff; font-weight: 650; } .waiting span { color: #ffd166; font-size: .9rem; }
 .daily { display: grid; grid-template-columns: 92px 1fr; gap: 14px; align-items: center; } .daily > :is(.wide, .share, .note) { grid-column: 1 / -1; } .daily .reached { font-weight: 700; } .share { display: grid; gap: 8px; }
 .calendar { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: 8px; } .calendar button { background: var(--card); border: 3px solid transparent; border-radius: 14px; padding: 8px 10px; display: grid; min-height: 58px; } .calendar span { font-size: .84rem; color: var(--soft); } .calendar .on { border-color: var(--teal); }
+
+/* Reactions and idle life */
+@keyframes settle { from { transform: translateY(7px); opacity: .2; } } @keyframes cheer { 30% { transform: translateY(-9px); } 60% { transform: translateY(1px); } } @keyframes slump { 35%, 75% { transform: translateY(5px) rotate(1.5deg); } }
+@keyframes look { 0%, 30%, 52%, 80%, 100% { transform: none; } 33%, 49% { transform: translateX(1.9px); } 83%, 94% { transform: translateX(-1.9px); } } @keyframes toe { 0%, 78%, 100% { transform: none; } 82%, 90% { transform: rotate(-11deg); } 86%, 94% { transform: none; } }
+.pose { animation: settle .26s ease-out both; } .glance-about { animation: look 11s ease-in-out infinite; } .foot { animation: toe 8s ease-in-out infinite; transform-box: fill-box; transform-origin: bottom left; }
+.scene g:nth-of-type(2n) > .breathe .glance-about { animation-delay: -4.5s; } .stage.cheer .breathe { animation: cheer .5s ease-in-out 2; } .stage.slump .breathe { animation: slump 1.8s ease-in-out both; } .stage .breathe { transform-box: fill-box; transform-origin: bottom center; }
+
+/* Room to spare on a desktop */
+.glance { display: none; }
+@media (min-width: 1100px) and (min-height: 700px) {
+  .game { grid-template-rows: 1fr auto auto auto; } .stage { grid-row: 1 / 2; } .stats { grid-row: 2; padding: 16px 28px 12px; } .glance { grid-column: 1; grid-row: 3 / 5; } .panel { grid-row: 1 / 4; } .dock { grid-row: 4; }
+  .glance { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 28px; padding: 14px 28px 20px; background: var(--card); border-top: 1px solid var(--line); transition: background .6s; min-height: 158px; align-items: start; } .glance section { gap: 6px; } .glance h2 { font-size: 1rem; } .glance ul { display: grid; gap: 5px; } .glance li { display: grid; grid-template-columns: 6.2em 1fr 1.2em; gap: 10px; align-items: center; font-size: .88rem; } .glance li b { text-align: right; } .glance .need li { grid-template-columns: 1fr auto; } .glance p { font-size: .92rem; } .glance .meter-track { margin: 0; }
+}
+
+/* No holes in the grid of actions */
+.actions:has(> :nth-child(4):last-child) { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8.2rem, 40%)), 1fr)); }
+@media (max-width: 560px) { .actions > :last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 0; } }

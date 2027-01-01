@@ -5,15 +5,22 @@
 export type Track = 'day' | 'night' | 'office' | 'interview' | 'party'
 export type Sound = 'tap' | 'cash' | 'spend' | 'good' | 'bad' | 'level' | 'offer' | 'promotion' | 'home' | 'ticket' | 'page' | 'study' | 'sleep' | 'morning' | 'work' | 'tick'
 
-interface Song { bpm: number; chords: number[][]; lead: number; drums: boolean; tone: OscillatorType; pad: number; swing: number }
+interface Song { bpm: number; chords: number[][]; /** The second section. It plays every third time around. */ bridge: number[][]; lead: number; drums: boolean; tone: OscillatorType; pad: number; swing: number }
 // Notes are MIDI numbers.
 const SONGS: Record<Track, Song> = {
-  day: { bpm: 82, chords: [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]], lead: 0.42, drums: true, tone: 'triangle', pad: 0.05, swing: 0.16 },
-  night: { bpm: 60, chords: [[45, 52, 55, 60], [41, 48, 52, 57], [48, 52, 55, 59], [43, 50, 53, 57]], lead: 0.26, drums: false, tone: 'sine', pad: 0.09, swing: 0 },
+  day: { bpm: 82, chords: [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]], bridge: [[50, 53, 57, 60], [55, 59, 62, 65], [52, 55, 59, 62], [57, 60, 64, 67]], lead: 0.42, drums: true, tone: 'triangle', pad: 0.05, swing: 0.16 },
+  night: { bpm: 60, chords: [[45, 52, 55, 60], [41, 48, 52, 57], [48, 52, 55, 59], [43, 50, 53, 57]], bridge: [[41, 48, 52, 57], [43, 50, 55, 59], [40, 47, 52, 55], [45, 52, 55, 59]], lead: 0.26, drums: false, tone: 'sine', pad: 0.09, swing: 0 },
   // The office gets elevator music: a cheerful bossa that does not care how you feel.
-  office: { bpm: 112, chords: [[48, 52, 57, 59], [45, 49, 55, 58], [50, 53, 57, 60], [43, 47, 53, 57]], lead: 0.5, drums: true, tone: 'square', pad: 0.025, swing: 0 },
-  interview: { bpm: 96, chords: [[45, 48, 52, 55], [45, 48, 53, 57], [44, 47, 52, 56], [45, 48, 52, 59]], lead: 0.18, drums: true, tone: 'triangle', pad: 0.06, swing: 0 },
-  party: { bpm: 104, chords: [[46, 50, 53, 57], [43, 46, 50, 53], [48, 51, 55, 58], [41, 45, 51, 55]], lead: 0.45, drums: true, tone: 'triangle', pad: 0.04, swing: 0.2 },
+  office: { bpm: 112, chords: [[48, 52, 57, 59], [45, 49, 55, 58], [50, 53, 57, 60], [43, 47, 53, 57]], bridge: [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [43, 47, 53, 59]], lead: 0.5, drums: true, tone: 'square', pad: 0.025, swing: 0 },
+  interview: { bpm: 96, chords: [[45, 48, 52, 55], [45, 48, 53, 57], [44, 47, 52, 56], [45, 48, 52, 59]], bridge: [[41, 45, 48, 52], [43, 47, 50, 53], [41, 45, 48, 52], [44, 47, 50, 56]], lead: 0.18, drums: true, tone: 'triangle', pad: 0.06, swing: 0 },
+  party: { bpm: 104, chords: [[46, 50, 53, 57], [43, 46, 50, 53], [48, 51, 55, 58], [41, 45, 51, 55]], bridge: [[51, 55, 58, 62], [50, 53, 57, 60], [48, 51, 55, 58], [53, 57, 60, 63]], lead: 0.45, drums: true, tone: 'triangle', pad: 0.04, swing: 0.2 },
+}
+/** The chord at a step, eight steps to a bar: the first section twice, then the bridge. */
+export function chordAt(t: Track, at: number): { chord: number[]; bridge: boolean } {
+  const { chords, bridge } = SONGS[t]
+  const bar = Math.floor(at / 8)
+  const second = Math.floor(bar / chords.length) % 3 === 2
+  return { chord: (second ? bridge : chords)[bar % chords.length], bridge: second }
 }
 const hz = (n: number) => 440 * 2 ** ((n - 69) / 12)
 let ctx: AudioContext | null = null
@@ -23,6 +30,8 @@ let step = 0
 let next = 0
 let timer: ReturnType<typeof setInterval> | undefined
 const volume = { music: 0.6, effects: 0.8 }
+/** `soft` is for dialogue. `rush` goes from 0 to 1 as time runs out. */
+const feel = { soft: false, rush: 0 }
 
 export function unlock() {
   // iPhones also use a state named "interrupted", after a call or an alarm. Any tap brings the sound back.
@@ -34,7 +43,7 @@ export function unlock() {
   out.threshold.value = -16
   out.connect(ctx.destination)
   music = ctx.createGain(); effects = ctx.createGain(); room = ctx.createGain()
-  music.gain.value = volume.music * 0.5; effects.gain.value = volume.effects * 0.6; room.gain.value = 0.22
+  music.gain.value = level(); effects.gain.value = volume.effects * 0.6; room.gain.value = 0.22
   music.connect(out); effects.connect(out)
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
   const d = noise.getChannelData(0)
@@ -47,10 +56,15 @@ export function unlock() {
   next = ctx.currentTime + 0.1
   timer ??= setInterval(schedule, 60)
 }
+const level = () => volume.music * (feel.soft ? 0.27 : 0.5)
+export function setFeel(soft: boolean, rush: number) {
+  feel.soft = soft; feel.rush = rush
+  if (ctx) music.gain.setTargetAtTime(level(), ctx.currentTime, 0.4)
+}
 export function setVolume(m: number, e: number) {
   volume.music = m; volume.effects = e
   if (!ctx) return
-  music.gain.setTargetAtTime(m * 0.5, ctx.currentTime, 0.1)
+  music.gain.setTargetAtTime(level(), ctx.currentTime, 0.1)
   effects.gain.setTargetAtTime(e * 0.6, ctx.currentTime, 0.05)
 }
 export function setTrack(t: Track | null) {
@@ -93,9 +107,9 @@ function schedule() {
   if (next < ctx.currentTime) next = ctx.currentTime + 0.05
   while (next < ctx.currentTime + 0.25) {
     const s = SONGS[track]
-    const eighth = 30 / s.bpm
+    const eighth = 30 / (s.bpm * (1 + feel.rush * 0.14))
     const beat = step % 8
-    const chord = s.chords[Math.floor(step / 8) % s.chords.length]
+    const { chord, bridge } = chordAt(track, step)
     const at = next + (step % 2 ? eighth * s.swing : 0)
     if (beat === 0) {
       for (const n of chord) note(music, at, n + 12, eighth * 8.4, s.pad, 'sine', 0.5, 1400)
@@ -105,8 +119,10 @@ function schedule() {
     if (track === 'office' ? [0, 3, 6].includes(beat) : [1, 4].includes(beat) && track !== 'night' && track !== 'interview') for (const n of chord.slice(1)) note(music, at, n + 12, eighth * 1.2, 0.04, 'triangle', 0.005, 1800)
     if (track === 'interview') note(music, at, chord[0] + (beat % 4 === 3 ? 7 : 0), eighth * 0.6, 0.05, 'triangle', 0.005, 900)
     // The melody rests for every fourth bar, so it can breathe.
-    if (Math.floor(step / 8) % 4 !== 3 && Math.random() < s.lead * (beat % 2 ? 0.7 : 1)) note(music, at, chord[Math.floor(Math.random() * chord.length)] + 24, eighth * 2.4, s.tone === 'square' ? 0.018 : 0.05, s.tone, 0.01, 2200)
-    if (s.drums) {
+    if (Math.floor(step / 8) % 4 !== 3 && Math.random() < s.lead * (beat % 2 ? 0.7 : 1) * (feel.soft ? 0.4 : bridge ? 1.3 : 1)) note(music, at, chord[Math.floor(Math.random() * chord.length)] + 24, eighth * 2.4, s.tone === 'square' ? 0.018 : 0.05, s.tone, 0.01, 2200)
+    // Running out of days: a pulse under everything that gets harder to ignore.
+    if (feel.rush > 0 && !feel.soft) { note(music, at, chord[0], eighth * 0.5, 0.07 * feel.rush, 'triangle', 0.004, 700); if (beat === 0 || beat === 3) thump(music, at, 0.22 * feel.rush, 70, 38) }
+    if (s.drums && !feel.soft) {
       if (beat === 0 || (track !== 'office' && beat === 5)) thump(music, at, 0.3)
       if (beat === 4 && track !== 'interview') hiss(music, at, 0.12, 0.07, 1800, 'bandpass')
       if (track === 'interview' ? beat % 2 === 0 : true) hiss(music, at, 0.035, beat % 2 ? 0.014 : 0.024, 7000)
