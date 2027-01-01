@@ -1,0 +1,72 @@
+import { BREAK, FRIEND, LESSONS, MILESTONES } from '../content'
+import { PATHS } from '../content/skills'
+import type { Effect, Meta, ModKey, Mods, RunState, SkillId } from './types'
+
+export const SAVE_VERSION = 1
+export const ACT1_DAYS = 30
+export const DAY_SLOTS = 3
+export const NIGHT_SLOTS = 2
+export const WORK_SLOTS = 2 // day slots a job takes in Act 1
+export const MAX_SKILL = 10
+export const clamp = (n: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, n))
+
+export function sumMods(list: Mods[]): Mods {
+  const out: Mods = {}
+  for (const m of list) for (const k in m) out[k as ModKey] = (out[k as ModKey] ?? 0) + m[k as ModKey]!
+  return out
+}
+export const lessonMods = (meta: Meta): Mods =>
+  sumMods(LESSONS.flatMap((l) => Array.from({ length: meta.lessons[l.id] ?? 0 }, () => l.mods)))
+
+/** Total of one modifier across lessons, friend, and lucky breaks. */
+export const mod = (s: RunState, k: ModKey) =>
+  (s.mods[k] ?? 0) + (FRIEND[s.friend]?.mods[k] ?? 0) + s.breaks.reduce((t, b) => t + (BREAK[b]?.mods[k] ?? 0), 0)
+
+export const maxEnergy = (s: RunState) => 100 + mod(s, 'energyMax')
+export const routineSlots = (s: RunState) => 1 + mod(s, 'routineSlots')
+export const hasRoutine = (s: RunState, id: RunState['routines']['active'][number]) => s.routines.active.includes(id)
+export const applyBatch = (s: RunState) => 2 + mod(s, 'applyBatch') + (hasRoutine(s, 'templates') ? 2 : 0)
+export const gigPay = (s: RunState) => 38 + mod(s, 'gigPay')
+export const gigEnergy = (s: RunState) => 23 + mod(s, 'gigEnergy')
+export const foodCost = (s: RunState) => Math.max(0, 12 + mod(s, 'food'))
+export const mainSkill = (s: RunState): SkillId => PATHS[s.path].skills[0]
+
+export function toast(s: RunState, text: string, tone: 'good' | 'bad' | 'plain' = 'plain') {
+  s.toast = { n: (s.toast?.n ?? 0) + 1, text, tone }
+}
+export function milestone(s: RunState, id: keyof typeof MILESTONES & string) {
+  if (!s.milestones.includes(id)) s.milestones.push(id)
+}
+
+/** Study points needed to go from `level` to the next one. */
+export const studyNeed = (level: number) => 1 + Math.floor(level / 2)
+/** Adds study points and returns the number of levels gained. */
+export function addStudy(s: RunState, skill: SkillId, points: number): number {
+  let gained = 0
+  let have = (s.study[skill] ?? 0) + points
+  while (s.skills[skill] < MAX_SKILL && have >= studyNeed(s.skills[skill]) - 1e-6) {
+    have -= studyNeed(s.skills[skill])
+    s.skills[skill]++
+    gained++
+  }
+  s.study[skill] = s.skills[skill] >= MAX_SKILL ? 0 : Math.max(0, have)
+  return gained
+}
+
+export function applyEffect(s: RunState, e: Effect) {
+  if (e.cash) s.cash = Math.max(0, s.cash + e.cash)
+  if (e.energy) s.energy = clamp(s.energy + e.energy, 0, maxEnergy(s))
+  if (e.morale) s.morale = clamp(s.morale + e.morale)
+  if (e.patience) s.patience = clamp(s.patience + e.patience)
+  if (e.study) addStudy(s, e.study[0] === 'main' ? mainSkill(s) : e.study[0], e.study[1])
+  const c = s.career
+  if (c) {
+    if (e.stress) c.stress = clamp(c.stress + e.stress)
+    if (e.standing) c.standing = clamp(c.standing + e.standing)
+    if (e.perf) c.perf = clamp(c.perf + e.perf)
+    if (e.teamMorale) c.teamMorale = clamp(c.teamMorale + e.teamMorale)
+  }
+}
+export const changeRep = (s: RunState, company: string, by: number) => {
+  s.rep[company] = clamp((s.rep[company] ?? 0) + by, -50, 50)
+}

@@ -1,0 +1,122 @@
+import { BLURBS, BULLET, COMPANIES, COMPANY, INTERVIEWERS, MOODS, PATHS, QUESTIONS, QUIZ, STORIES } from '../content'
+import { changeRep, clamp, milestone, mod } from './helpers'
+import { int, pick, roll, sample, shuffle, type HasRng } from './rng'
+import type { Application, GameKind, InterviewState, Listing, MiniGame, PathId, RunState, Style } from './types'
+
+export function makeListing(s: RunState, company?: string, referral = false): Listing {
+  const c = company ? COMPANY[company] : pick(s, COMPANIES)
+  const path = PATHS[s.path]
+  const [a, b] = shuffle(s, path.skills)
+  const hard = int(s, 0, 2) // harder listings pay more
+  const reqs = [
+    { skill: a, level: 2 + hard + (s.heat > 1 ? 1 : 0) },
+    { skill: roll(s, 0.35) ? ('talk' as const) : b, level: 2 + (hard > 1 ? 1 : 0) },
+  ]
+  return {
+    id: s.nextId++,
+    company: c.id,
+    title: pick(s, path.titles),
+    blurb: pick(s, BLURBS),
+    reqs,
+    trait: pick(s, ['metrics', 'teamwork', 'speed', 'care'] as const),
+    pay: Math.round((74 + hard * 9 + int(s, -3, 5)) * c.pay),
+    expires: s.day + int(s, 4, 7),
+    referral,
+  }
+}
+
+/** How well the saved resume fits a listing, from 0 to 1, with the parts shown to the player. */
+export function resumeMatch(s: Pick<RunState, 'bullets' | 'tone' | 'skills'>, l: Listing) {
+  const bullets = s.bullets.map((x) => ({ ...BULLET[x.id], stretched: x.stretch }))
+  const reqs = l.reqs.map((r) => {
+    const shown = bullets.filter((x) => x.skill === r.skill)
+    if (!shown.length) return { ...r, covered: false, value: 0 }
+    const claimed = s.skills[r.skill] + (shown.some((x) => x.stretched) ? 2 : 0)
+    return { ...r, covered: true, value: clamp(claimed / r.level, 0.25, 1) }
+  })
+  const trait = bullets.some((x) => x.trait === l.trait)
+  const tone = COMPANY[l.company].likes === s.tone
+  const score = (reqs.reduce((t, r) => t + r.value, 0) / reqs.length) * 0.7 + (trait ? 0.18 : 0) + (tone ? 0.12 : 0)
+  return { score, reqs, trait, tone }
+}
+
+export function replyChance(s: RunState, l: Listing, match: number, auto = false) {
+  const base = -0.04 + match * 0.58 + (s.rep[l.company] ?? 0) * 0.004 + (l.referral ? 0.3 : 0) + mod(s, 'reply') - s.heat * 0.03
+  return clamp(auto ? base * 0.55 : base, 0.03, 0.95)
+}
+
+export function sendApplication(s: RunState, l: Listing, auto = false): Application {
+  const match = resumeMatch(s, l).score
+  const app: Application = {
+    listing: l, status: 'sent', match, auto, round: 1,
+    lies: s.bullets.filter((b) => b.stretch).length,
+    day: s.day + int(s, 1, 3),
+    willReply: roll(s, replyChance(s, l, match, auto)),
+    haggled: false,
+    note: auto ? 'Sent by script' : 'Sent',
+  }
+  s.apps.unshift(app)
+  s.listings = s.listings.filter((x) => x.id !== l.id)
+  s.counts.apply++
+  if (auto) changeRep(s, l.company, -2)
+  milestone(s, 'firstApply')
+  return app
+}
+
+export function makeGame(s: HasRng, kind: GameKind, path: PathId, rounds = 3): MiniGame {
+  if (kind === 'room') {
+    return {
+      kind,
+      rounds: sample(s, QUESTIONS, rounds).map(({ q, a }) => {
+        const mood = pick(s, Object.keys(MOODS))
+        const m = MOODS[mood]
+        const wrong = pick(s, (Object.keys(a) as Style[]).filter((x) => x !== m.best && x !== m.ok))
+        return { mood, tell: pick(s, m.tells), question: q, replies: shuffle(s, [m.best, m.ok, wrong]).map((style) => ({ style, text: a[style] })) }
+      }),
+    }
+  }
+  if (kind === 'star') {
+    return {
+      kind,
+      rounds: sample(s, STORIES, 2).map((x) => ({
+        prompt: x.prompt,
+        cards: shuffle(s, (['S', 'T', 'A', 'R', 'X'] as const).map((part) => ({ part, text: x[part] }))),
+      })),
+    }
+  }
+  return {
+    kind,
+    rounds: sample(s, QUIZ[path], rounds).map((r) => {
+      const options = shuffle(s, r.options)
+      return { ...r, options, answer: options.indexOf(r.options[r.answer]) }
+    }),
+  }
+}
+
+export const scoreReply = (mood: string, style: Style) => (MOODS[mood].best === style ? 1 : MOODS[mood].ok === style ? 0.5 : 0)
+/** Share of the four STAR positions filled with the right card. */
+export const scoreStar = (order: string[]) => ['S', 'T', 'A', 'R'].filter((p, i) => order[i] === p).length / 4
+
+export function makeInterview(s: RunState, target: InterviewState['target'], company: string, title: string, kind: GameKind): InterviewState {
+  return { target, company, title, interviewer: pick(s, INTERVIEWERS), game: makeGame(s, kind, s.path) }
+}
+
+/** Everything that decides a job interview besides how well you played it. */
+export function interviewEdge(s: RunState, app: Application) {
+  const l = app.listing
+  const fit = l.reqs.reduce((t, r) => t + Math.min(1, s.skills[r.skill] / r.level), 0) / l.reqs.length
+  const parts = [
+    { label: 'Skills for the role', value: Math.round(fit * 30) },
+    { label: 'Morale', value: Math.round(s.morale / 12) },
+    { label: 'People skill', value: Math.min(8, s.skills.talk) },
+    { label: 'Reputation there', value: Math.round((s.rep[l.company] ?? 0) / 4) },
+    { label: 'Perks', value: mod(s, 'interview') },
+    { label: 'Referral', value: l.referral ? 5 : 0 },
+  ].filter((p) => p.value !== 0)
+  return { parts, total: parts.reduce((t, p) => t + p.value, 0), need: 78 + (app.round === 2 ? 4 : 0) + COMPANY[l.company].tough + s.heat * 3 }
+}
+export const PLAY_POINTS = 45
+
+/** First rounds can be taken at once. Final rounds need a night in between. */
+export const interviewOpen = (s: RunState, app: Application) =>
+  app.status === 'interview' && app.day >= s.day && (app.round === 1 || app.day <= s.day + 1)

@@ -1,0 +1,280 @@
+// Every shape that is saved or passed around by the engine. No browser or React types here.
+
+export type PathId = 'tech' | 'business' | 'creative'
+export type SkillId =
+  | 'talk' | 'grit'
+  | 'code' | 'data' | 'systems'
+  | 'sales' | 'finance' | 'strategy'
+  | 'design' | 'writing' | 'video'
+export type Trait = 'metrics' | 'teamwork' | 'speed' | 'care'
+export type Tone = 'plain' | 'formal' | 'buzzword'
+export type Interest = 'baking' | 'hiking' | 'gaming' | 'music' | 'plants' | 'trivia'
+
+/** Numeric modifiers. Lessons, friends, and lucky breaks all add into one of these. */
+export type ModKey =
+  | 'energyMax' | 'sleep' | 'startCash' | 'startMorale'
+  | 'gigPay' | 'gigEnergy' | 'gigStudy' | 'food' | 'depositOff'
+  | 'study' | 'reply' | 'interview' | 'routineSlots' | 'applyBatch'
+  | 'boardSize' | 'patienceDrain' | 'social' | 'warmContacts'
+  | 'rejectionMorale' | 'rejectionStudy' | 'lieSafe' | 'xp'
+  | 'stressWork' | 'standingDecay' | 'workOutput' | 'salary'
+export type Mods = Partial<Record<ModKey, number>>
+
+export interface Effect {
+  cash?: number
+  energy?: number
+  morale?: number
+  patience?: number
+  stress?: number
+  standing?: number
+  perf?: number
+  teamMorale?: number
+  /** Study points for a skill. 'main' means the first skill of the current career path. */
+  study?: [SkillId | 'main', number]
+}
+export interface Choice {
+  label: string
+  result: string
+  effect: Effect
+  /** When set, `effect` happens with this probability and `fail` otherwise. */
+  chance?: number
+  fail?: { result: string; effect: Effect }
+}
+export interface GameEvent {
+  id: string
+  act: 1 | 2
+  title: string
+  text: string
+  choices: Choice[]
+}
+
+export interface Listing {
+  id: number
+  company: string
+  title: string
+  blurb: string
+  reqs: { skill: SkillId; level: number }[]
+  trait: Trait
+  pay: number // per day worked
+  expires: number
+  referral: boolean
+}
+export type AppStatus = 'sent' | 'interview' | 'offer' | 'rejected' | 'ghosted' | 'declined' | 'hired'
+export interface Application {
+  listing: Listing
+  status: AppStatus
+  match: number
+  /** True when a routine sent it. Recruiters can tell. */
+  auto: boolean
+  /** Number of stretched resume bullets on it, which can be caught in the interview. */
+  lies: number
+  round: 1 | 2
+  /** Day a reply lands, an interview is booked, or an offer expires, depending on status. */
+  day: number
+  willReply: boolean
+  haggled: boolean
+  note: string
+}
+
+export interface Contact {
+  id: number
+  name: string
+  company: string
+  interest: Interest
+  /** 1 knows you, 2 warm enough to refer you, 3 would help you move. */
+  warmth: number
+  usedDay: number
+  look: number
+}
+
+export type AutomationId = 'alerts' | 'templates' | 'autoapply' | 'referrals' | 'sidegig'
+
+export interface Apartment {
+  id: number
+  name: string
+  quirk: string
+  deposit: number
+  rent: number // per week in Act 2
+  calm: number // stress recovered every week in Act 2
+}
+
+export interface Guest {
+  name: string
+  company: string
+  interest: Interest
+  clue: string
+  look: number
+  topics: Interest[]
+  result: null | 'hit' | 'miss'
+}
+export interface Networking {
+  title: string
+  social: number
+  guests: Guest[]
+}
+
+export type GameKind = 'room' | 'star' | 'skill'
+export type Style = 'concise' | 'story' | 'evidence' | 'buzz'
+export interface RoomRound { mood: string; tell: string; question: string; replies: { style: Style; text: string }[] }
+export interface StarRound { prompt: string; cards: { part: string; text: string }[] }
+export interface QuizRound { prompt: string; code?: string; options: string[]; answer: number; why: string }
+export type MiniGame =
+  | { kind: 'room'; rounds: RoomRound[] }
+  | { kind: 'star'; rounds: StarRound[] }
+  | { kind: 'skill'; rounds: QuizRound[] }
+
+export interface InterviewState {
+  /** Listing id for a job interview, or why else you are in the chair. */
+  target: { type: 'job'; listing: number } | { type: 'promotion' } | { type: 'hop'; company: string }
+  company: string
+  title: string
+  interviewer: string
+  game: MiniGame
+}
+
+export type ChallengeGoal = 'apply' | 'study' | 'chat' | 'gig' | 'interviewWin'
+export interface Challenge {
+  recruiter: string
+  text: string
+  goal: ChallengeGoal
+  target: number
+  progress: number
+  due: number
+  cash: number
+  tickets: number
+  state: 'offered' | 'active'
+}
+
+export interface ProjectCard {
+  name: string
+  skill: SkillId
+  size: number
+  done: number
+  due: number
+  perf: number
+}
+export interface Career {
+  company: string
+  level: number // 0 entry .. 4 executive
+  week: number
+  weekInLevel: number
+  pay: number // per week
+  rent: number
+  calm: number
+  home: number // 1 studio, 2 one-bedroom, 3 loft
+  perf: number
+  standing: number
+  stress: number
+  team: number
+  teamMorale: number
+  delegating: boolean
+  project: ProjectCard | null
+  options: ProjectCard[]
+  hopOffer: string | null
+}
+
+export type Phase = 'break' | 'event' | 'morning' | 'day' | 'night' | 'interview' | 'networking' | 'movein' | 'ended'
+export type EndReason = 'time' | 'patience' | 'burnout' | 'laidoff' | 'executive' | 'quit'
+
+export interface RunState {
+  v: number
+  id: string
+  rng: number
+  runNo: number
+  heat: number
+  path: PathId
+  friend: string
+  mods: Mods // from lessons and friend, fixed for the run
+  breaks: string[]
+  breakChoices: string[]
+  act: 1 | 2
+  phase: Phase
+  day: number
+  slots: number
+  nextId: number
+  cash: number
+  energy: number
+  morale: number
+  patience: number
+  skills: Record<SkillId, number>
+  study: Partial<Record<SkillId, number>>
+  bullets: { id: string; stretch: boolean }[]
+  tone: Tone
+  listings: Listing[]
+  apps: Application[]
+  applyCredit: number
+  contacts: Contact[]
+  rep: Record<string, number>
+  routines: { owned: AutomationId[]; active: AutomationId[] }
+  counts: { browse: number; apply: number; gig: number; study: number; chat: number; interviewWin: number; rejected: number }
+  apartments: Apartment[]
+  job: { listing: Listing; startDay: number; owed: number } | null
+  networking: Networking | null
+  networkingDay: number
+  interview: InterviewState | null
+  event: string | null
+  seenEvents: string[]
+  challenge: Challenge | null
+  challengesDone: number
+  career: Career | null
+  /** What happened overnight, shown in the morning report. */
+  report: string[]
+  /** Result of the last action, shown as a toast. `n` changes each time. */
+  toast: { n: number; text: string; tone: 'good' | 'bad' | 'plain' } | null
+  milestones: string[]
+  end: { reason: EndReason; xp: number } | null
+}
+
+export type Action =
+  | { type: 'pickBreak'; id: string }
+  | { type: 'choose'; index: number }
+  | { type: 'startDay' }
+  | { type: 'goHome' }
+  | { type: 'sleep' }
+  | { type: 'browse' }
+  | { type: 'apply'; listing: number }
+  | { type: 'gig' }
+  | { type: 'viewApartments' }
+  | { type: 'signLease'; apartment: number }
+  | { type: 'enterAct2' }
+  | { type: 'startInterview'; listing: number }
+  | { type: 'finishInterview'; score: number }
+  | { type: 'acceptOffer'; listing: number }
+  | { type: 'declineOffer'; listing: number }
+  | { type: 'haggle'; listing: number }
+  | { type: 'network' }
+  | { type: 'chat'; guest: number; topic: Interest }
+  | { type: 'leaveNetworking' }
+  | { type: 'study'; skill: SkillId }
+  | { type: 'saveResume'; bullets: RunState['bullets']; tone: Tone }
+  | { type: 'message'; contact: number }
+  | { type: 'chores' }
+  | { type: 'rest' }
+  | { type: 'installRoutine'; id: AutomationId }
+  | { type: 'toggleRoutine'; id: AutomationId }
+  | { type: 'answerChallenge'; accept: boolean }
+  | { type: 'pickProject'; index: number }
+  | { type: 'work' }
+  | { type: 'politics' }
+  | { type: 'mentor' }
+  | { type: 'toggleDelegate' }
+  | { type: 'promotion' }
+  | { type: 'takeHop' }
+  | { type: 'recruiterCall' }
+  | { type: 'upgradeHome' }
+  | { type: 'endRun' }
+
+export interface Meta {
+  v: number
+  runs: number
+  wins: number
+  xp: number
+  totalXp: number
+  lessons: Record<string, number>
+  bestSkills: Partial<Record<SkillId, number>>
+  friendsSeen: string[]
+  recordedRuns: string[]
+  bestDay: number
+  bestLevel: number
+  firstMoveInRun: number | null
+}

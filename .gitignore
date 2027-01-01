@@ -1,0 +1,9 @@
+node_modules
+dist
+*.local
+.DS_Store
+tests/e2e/output
+ios/App/Pods
+ios/App/build
+android/.gradle
+android/app/build

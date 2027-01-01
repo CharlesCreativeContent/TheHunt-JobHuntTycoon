@@ -1,0 +1,162 @@
+// Players made of code. They use only actions a person has, and back the balance script and tests.
+import { BULLETS, LESSONS, PATHS, pathSkills } from '../src/content'
+import * as E from '../src/engine'
+import { rand, pick } from '../src/engine/rng'
+import type { Action, Meta, PathId, RunState } from '../src/engine'
+
+export interface Style { name: string; play: [number, number]; savvy: number }
+/** `play` is the range of mini-game scores. `savvy` is how well it plans, from 0 to 1. */
+export const SENSIBLE: Style = { name: 'sensible', play: [0.35, 0.85], savvy: 0.5 }
+export const EXPERT: Style = { name: 'expert', play: [0.75, 1], savvy: 1 }
+
+type R = { rng: number }
+
+export function bestResume(s: RunState, stretch: boolean): { bullets: RunState['bullets']; tone: RunState['tone'] } {
+  const order = [...PATHS[s.path].skills, 'talk'] as const
+  const byLevel = [...order].sort((a, b) => s.skills[b] - s.skills[a])
+  const used = new Set<string>()
+  const bullets = byLevel.map((k) => {
+    const options = BULLETS.filter((b) => b.skill === k)
+    const b = options.find((o) => !used.has(o.trait)) ?? options[0]
+    used.add(b.trait)
+    return { id: b.id, stretch: stretch && s.skills[k] < 2 }
+  })
+  return { bullets, tone: 'plain' }
+}
+
+export function decide(s: RunState, st: Style, r: R): Action {
+  const c = s.career
+  const main = PATHS[s.path].skills
+  const savvy = rand(r) < st.savvy
+  switch (s.phase) {
+    case 'break': {
+      const want = ['cart', 'podcast', 'planner', 'blazer', 'tutor', 'shoes', 'refund', 'algorithm', 'plant', 'visible', 'flow']
+      const good = want.find((w) => s.breakChoices.includes(w))
+      return { type: 'pickBreak', id: savvy && good ? good : pick(r, s.breakChoices) }
+    }
+    case 'event': return { type: 'choose', index: rand(r) < 0.5 ? 0 : 1 }
+    case 'morning': return { type: 'startDay' }
+    case 'movein': return { type: 'enterAct2' }
+    case 'interview': return { type: 'finishInterview', score: st.play[0] + rand(r) * (st.play[1] - st.play[0]) }
+    case 'networking': {
+      const i = s.networking!.guests.findIndex((g) => !g.result)
+      if (i < 0 || s.networking!.social <= 0) return { type: 'leaveNetworking' }
+      const g = s.networking!.guests[i]
+      return { type: 'chat', guest: i, topic: rand(r) < 0.5 + st.savvy * 0.45 ? g.interest : pick(r, g.topics) }
+    }
+  }
+  if (!c) {
+    if (s.challenge?.state === 'offered') return { type: 'answerChallenge', accept: true }
+    const offer = s.apps.find((a) => a.status === 'offer')
+    if (offer && !s.job) return offer.haggled || !savvy ? { type: 'acceptOffer', listing: offer.listing.id } : { type: 'haggle', listing: offer.listing.id }
+    if (s.job) {
+      const apt = s.apartments.find((a) => a.deposit <= s.cash)
+      if (apt) return { type: 'signLease', apartment: apt.id }
+    }
+  }
+  if (s.phase === 'day') {
+    if (s.slots <= 0) return { type: 'goHome' }
+    if (c) {
+      const next = E.HOMES[c.home]
+      if (next && s.cash > next.cost + 300) return { type: 'upgradeHome' }
+      if (!c.project) return { type: 'pickProject', index: savvy ? 1 : Math.floor(rand(r) * 3) }
+      if (!E.promotionBlockers(s).length) return { type: 'promotion' }
+      if (c.team && !c.delegating && c.teamMorale > 50) return { type: 'toggleDelegate' }
+      if (c.team && c.delegating && c.teamMorale < 40) return { type: 'mentor' }
+      if (c.standing < (st.savvy > 0.7 ? 62 : 40)) return { type: 'politics' }
+      if (c.hopOffer && c.perf >= 60 && E.topSkill(s) >= E.PROMOTION[c.level].skill) return { type: 'takeHop' }
+      if (c.stress > (st.savvy > 0.7 ? 75 : 88)) return { type: 'goHome' }
+      if (c.perf >= 100 && c.standing < E.PROMOTION[c.level].standing + 5) return { type: 'politics' }
+      return { type: 'work' }
+    }
+    const ready = s.apps.find((a) => E.interviewOpen(s, a))
+    if (ready && !s.job && s.energy >= 10) return { type: 'startInterview', listing: ready.listing.id }
+    if (s.job && !s.apartments.length && s.cash > 850) return { type: 'viewApartments' }
+    if (s.job || s.cash < 30) return s.energy >= E.gigEnergy(s) ? { type: 'gig' } : { type: 'goHome' }
+    const open = s.apps.filter((a) => a.status === 'sent' || a.status === 'interview').length
+    const ranked = [...s.listings].sort((a, b) => E.resumeMatch(s, b).score - E.resumeMatch(s, a).score)
+    if (ranked.length && (s.applyCredit > 0 || (open < 6 && ranked.length >= 2 && s.energy >= 8))) return { type: 'apply', listing: (savvy ? ranked[0] : pick(r, s.listings)).id }
+    if (s.day === s.networkingDay && s.energy >= 12 && s.cash > 30 && rand(r) < 0.6) return { type: 'network' }
+    if (open < 4 && !ranked.length && s.energy >= 5) return { type: 'browse' }
+    if (s.energy >= E.gigEnergy(s) + (savvy ? 12 : 0)) return { type: 'gig' }
+    return { type: 'goHome' }
+  }
+  // night
+  if (s.slots <= 0) return { type: 'sleep' }
+  if (c) {
+    const need = E.PROMOTION[c.level]
+    if (!need) return { type: 'sleep' }
+    if (c.stress > (s.slots === 2 ? 30 : 62)) return { type: 'rest' }
+    const k = [...main].sort((a, b) => s.skills[b] - s.skills[a])[0]
+    if (s.skills[k] < need.skill) return { type: 'study', skill: k }
+    if (s.skills.talk < need.talk) return { type: 'study', skill: 'talk' }
+    if (c.perf >= 60 && !c.hopOffer && rand(r) < 0.4) return { type: 'recruiterCall' }
+    return c.stress > 20 ? { type: 'rest' } : { type: 'study', skill: 'talk' }
+  }
+  if (s.patience < 20 && s.energy >= 9) return { type: 'chores' }
+  if (s.energy < (savvy ? 45 : 25) || s.morale < 30) return { type: 'rest' }
+  const auto = (['alerts', 'templates', 'sidegig', 'referrals'] as const).find((x) => !s.routines.owned.includes(x) && E.routineUnlocked(s, x) && s.routines.active.length < E.routineSlots(s) && s.cash >= 40)
+  if (auto) return { type: 'installRoutine', id: auto }
+  if (s.bullets.length < 4) return { type: 'saveResume', ...bestResume(s, savvy) }
+  const warm = s.contacts.find((x) => x.usedDay < s.day - 1)
+  if (warm && !s.job && rand(r) < 0.35) return { type: 'message', contact: warm.id }
+  if (s.job) return { type: s.energy < 80 ? 'rest' : 'sleep' }
+  const weakest = [...main, 'talk' as const].sort((a, b) => s.skills[a] - s.skills[b])[0]
+  return { type: 'study', skill: savvy ? weakest : pick(r, [...main, 'talk' as const]) }
+}
+
+export function playRun(meta: Meta, path: PathId, st: Style, seed: number): RunState {
+  let s = E.newRun(meta, path, E.nextFriend(meta, seed), seed)
+  const r = { rng: seed ^ 0x5bd1e995 }
+  let stuck = 0
+  for (let i = 0; i < 6000 && s.phase !== 'ended'; i++) {
+    const next = E.reduce(s, decide(s, st, r))
+    if (next === s || (next.slots === s.slots && next.phase === s.phase && next.toast?.tone === 'bad')) {
+      // A refused action: move time forward as a person would.
+      if (++stuck > 3) s = E.reduce(next, { type: s.phase === 'day' ? 'goHome' : 'sleep' })
+      else s = next
+    } else {
+      stuck = 0
+      s = next
+    }
+  }
+  return s
+}
+
+/** Any legal-looking action at random. Used to look for crashes and dead ends. */
+export function randomAction(s: RunState, r: R): Action {
+  const l = s.listings.length ? pick(r, s.listings).id : 0
+  const app = s.apps.length ? pick(r, s.apps).listing.id : 0
+  const skill = pick(r, pathSkills(s.path))
+  const g = s.networking ? Math.floor(rand(r) * s.networking.guests.length) : 0
+  return pick<Action>(r, [
+    { type: 'pickBreak', id: s.breakChoices[0] ?? '' }, { type: 'choose', index: Math.floor(rand(r) * 2) }, { type: 'startDay' }, { type: 'goHome' }, { type: 'sleep' },
+    { type: 'browse' }, { type: 'apply', listing: l }, { type: 'gig' }, { type: 'viewApartments' }, { type: 'signLease', apartment: s.apartments[0]?.id ?? 0 }, { type: 'enterAct2' },
+    { type: 'startInterview', listing: app }, { type: 'finishInterview', score: rand(r) }, { type: 'acceptOffer', listing: app }, { type: 'declineOffer', listing: app }, { type: 'haggle', listing: app },
+    { type: 'network' }, { type: 'chat', guest: g, topic: s.networking?.guests[g].topics[Math.floor(rand(r) * 3)] ?? 'music' }, { type: 'leaveNetworking' },
+    { type: 'study', skill }, { type: 'saveResume', ...bestResume(s, rand(r) < 0.5) }, { type: 'message', contact: s.contacts[0]?.id ?? 0 }, { type: 'chores' }, { type: 'rest' },
+    { type: 'installRoutine', id: pick(r, ['alerts', 'templates', 'autoapply', 'referrals', 'sidegig'] as const) }, { type: 'toggleRoutine', id: pick(r, ['alerts', 'templates'] as const) },
+    { type: 'answerChallenge', accept: rand(r) < 0.7 }, { type: 'pickProject', index: 0 }, { type: 'work' }, { type: 'politics' }, { type: 'mentor' }, { type: 'toggleDelegate' },
+    { type: 'promotion' }, { type: 'recruiterCall' }, { type: 'takeHop' }, { type: 'upgradeHome' },
+  ])
+}
+
+/** Buys lessons the way a player would: cheapest useful one first. */
+export function spendXp(meta: Meta, r: R): Meta {
+  for (;;) {
+    const open = LESSONS.filter((l) => E.lessonStatus(meta, l.id).canBuy)
+    if (!open.length) return meta
+    meta = E.buyLesson(meta, pick(r, open).id)
+  }
+}
+export function playCareer(path: PathId, st: Style, seed: number, maxRuns = 25) {
+  let meta = E.newMeta()
+  const r = { rng: seed ^ 0x1234567 }
+  const runs: RunState[] = []
+  while (runs.length < maxRuns && !meta.wins) {
+    const s = playRun(meta, path, st, seed * 7919 + runs.length * 104729)
+    runs.push(s)
+    meta = spendXp(E.recordRun(meta, s), r)
+  }
+  return { meta, runs }
+}
