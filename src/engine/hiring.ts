@@ -113,7 +113,7 @@ export function interviewEdge(s: RunState, app: Application) {
     { label: 'Perks', value: mod(s, 'interview') },
     { label: 'Referral', value: l.referral ? 5 : 0 },
   ].filter((p) => p.value !== 0)
-  return { parts, total: parts.reduce((t, p) => t + p.value, 0), need: 78 + (app.round === 2 ? 4 : 0) + COMPANY[l.company].tough + s.heat * 3 }
+  return { parts, total: parts.reduce((t, p) => t + p.value, 0), need: 80 + (app.round === 2 ? 3 : 0) + COMPANY[l.company].tough + s.heat * 3 }
 }
 export const PLAY_POINTS = 45
 

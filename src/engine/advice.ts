@@ -11,9 +11,10 @@ export function advice(s: RunState): string {
     if (c.stress > 70) return 'Stress is the danger now. Spend evenings resting before burnout ends the run.'
     if (c.standing < 25) return 'Your standing is low. Get coffee with someone important before they "restructure".'
     if (!c.project && s.phase === 'day') return 'Pick a project. Bigger ones earn more performance but need more weeks.'
-    if (!promotionBlockers(s).length) return 'You are ready. Ask for the promotion.'
-    if (c.team && !c.delegating) return 'You cannot do it all now. Delegate, and keep an eye on team morale.'
+    if (!promotionBlockers(s).length) return s.phase === 'night' ? 'You are ready for the next title. Rest up and ask next week.' : 'You are ready. Ask for the promotion.'
+    if (c.team && !c.delegating && s.phase === 'day') return 'You cannot do it all now. Delegate, and keep an eye on team morale.'
     if (c.perf > 60 && topSkill(s) < PROMOTION[c.level].skill) return `Your work is good. Study a career skill to ${PROMOTION[c.level].skill} for the next title.`
+    if (s.phase === 'night') return 'Evenings are yours. Rest to shed stress, or study for the next title.'
     return 'Finish projects for performance, keep standing up, and keep stress down.'
   }
   const offer = s.apps.find((a) => a.status === 'offer')
@@ -22,8 +23,8 @@ export function advice(s: RunState): string {
   if (interview && s.phase === 'day') return 'An interview is waiting. Go today: late means missed.'
   if (s.patience < 25) return 'Your friend is running out of patience. Do some chores tonight.'
   const low = Math.min(...(s.apartments.length ? s.apartments.map((a) => a.deposit) : [2000]))
-  if (s.job && s.cash >= low) return s.apartments.length ? 'You can afford a deposit. Sign a lease under Home.' : 'You have a job and savings. Go and view apartments.'
-  if (s.job) return `Save about $${low} for a deposit. Every gig and payday counts.`
+  if (s.job && s.cash >= low) return s.apartments.length ? 'You can afford a deposit. Sign a lease on the Today tab.' : 'You have a job and savings. Go and view apartments.'
+  if (s.job) return `Save about $${low.toLocaleString('en-US')} for a deposit. Every gig and payday counts.`
   if (s.phase === 'night') {
     if (routineUnlocked(s, 'alerts') && !s.routines.owned.length) return 'Searching by hand eats your day. Set up job alerts in Routines.'
     if (routineUnlocked(s, 'templates') && !hasRoutine(s, 'templates') && s.routines.active.length < routineSlots(s)) return 'Applying is the slow part now. Resume templates would help.'

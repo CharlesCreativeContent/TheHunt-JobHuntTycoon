@@ -203,3 +203,4 @@ export function recruiterCall(s: RunState) {
   c.standing = clamp(c.standing - 2)
   toast(s, 'A long call about "the market". No offer, and your boss saw you pacing.', 'plain')
 }
+export const companyName = (id: string) => COMPANY[id].name
