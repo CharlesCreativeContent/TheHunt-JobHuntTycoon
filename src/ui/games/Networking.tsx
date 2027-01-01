@@ -17,7 +17,7 @@ export function Networking({ run: s }: { run: RunState }) {
         {n.guests.map((g, i) => (
           <article key={g.name} className={`guest ${g.result ?? ''}`}>
             <Avatar look={g.look} face={g.result === 'hit' ? 'happy' : g.result === 'miss' ? 'skeptical' : 'calm'} size={64} />
-            <div><h2>{g.name}</h2><p>{COMPANY[g.company].name}</p><p className="clue">{g.result === 'hit' ? `You talk ${INTERESTS[g.interest].name.toLowerCase()} until the lights flicker. New contact!` : g.result === 'miss' ? `A polite nod. It was ${INTERESTS[g.interest].name.toLowerCase()}.` : g.clue}</p></div>
+            <div><h2>{g.name}</h2><p>{COMPANY[g.company].name}</p><p className="clue">{g.result ? g.reply ?? `It was ${INTERESTS[g.interest].name.toLowerCase()}.` : g.clue}</p>{g.result === 'hit' && <p className="new-contact">New contact</p>}</div>
             {!g.result && n.social > 0 && (open === i
               ? <div className="topics">{g.topics.map((t) => <button key={t} className="secondary" onClick={() => { dispatch({ type: 'chat', guest: i, topic: t }); setOpen(null) }}>{INTERESTS[t].opener}</button>)}</div>
               : <button className="secondary" onClick={() => setOpen(i)} aria-label={`Talk to ${g.name}`}>Say hello</button>)}

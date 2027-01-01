@@ -34,6 +34,9 @@
 .pips { display: inline-flex; gap: 5px; vertical-align: middle; } .pips i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; } .pips .on { background: currentColor; }
 .dock nav { display: flex; } .dock nav button { position: relative; flex: 1; min-height: 50px; display: grid; justify-items: center; align-content: center; gap: 1px; font-size: .75rem; font-weight: 600; color: var(--soft); border-radius: 12px; } .dock nav [aria-current] { color: var(--link); } .dock nav [aria-current] .icon { stroke-width: 2.6; } .dock nav em { position: absolute; top: 2px; left: calc(50% + 7px); background: #c13848; color: #fff; border-radius: 9px; min-width: 18px; text-align: center; font: 700 .72rem/18px var(--body); }
 
+.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } @media (max-width: 480px) { .stats.four { grid-template-columns: 1fr 1fr; gap: 6px 14px; } }
+.team-card.low { box-shadow: inset 0 0 0 3px var(--rose); } .team-card.high { box-shadow: inset 0 0 0 3px var(--teal); } .new-contact { font-weight: 750; color: #ffd166; }
+
 /* Sheets */
 .sheet { border: 0; padding: 24px 20px calc(22px + var(--bottom)); width: min(100%, 480px); max-width: none; max-height: 88dvh; margin: auto auto 0; border-radius: 28px 28px 0 0; background: #fdfefc; color: #1d2b3a; --ink: #1d2b3a; --soft: #4b5f6e; --well: #dcebe8; --line: #b4d3cd; color-scheme: light; }
 .sheet[open] { display: grid; gap: 14px; animation: sheet .3s cubic-bezier(.2, .9, .3, 1) both; } .sheet::backdrop { background: #10182699; } .sheet h2 { font-size: 1.6rem; }

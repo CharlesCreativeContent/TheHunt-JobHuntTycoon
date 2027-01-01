@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { BREAK, FRIEND, pathSkills, ROUTINES, SKILLS } from '../../content'
 import * as E from '../../engine'
-import type { AutomationId, RunState } from '../../engine'
+import type { RunState } from '../../engine'
+import { ITEM } from '../../economy/catalog'
 import { money } from '../bits'
 import { dispatch } from '../store'
 
@@ -36,27 +37,32 @@ export function You({ run: s }: { run: RunState }) {
   const night = s.phase === 'night'
   const c = s.career
   const nextHome = c && E.HOMES[c.home]
+  const unit = c ? 'week' : 'day'
+  // Running ones first, then what is ready, then what is still locked.
+  const rank = (id: string) => (s.routines.active.includes(id) ? 0 : s.routines.owned.includes(id) ? 1 : E.routineUnlocked(s, id) ? 2 : 3)
+  const routines = E.routinesFor(s.act).sort((a, b) => rank(a) - rank(b))
+  const upgrades = [...new Set(s.breaks)].map((id) => ({ ...BREAK[id], times: s.breaks.filter((b) => b === id).length }))
+  const room = s.room ? ITEM[s.room] : undefined
   return (
     <>
-      {s.act === 1 && (
-        <section>
-          <h2>Routines <small>{s.routines.active.length} of {E.routineSlots(s)} running</small></h2>
-          <p className="fine">A chore you have done enough by hand can run itself. Set routines up at night.</p>
-          {(Object.keys(ROUTINES) as AutomationId[]).map((id) => {
-            const r = ROUTINES[id]
-            const owned = s.routines.owned.includes(id)
-            const on = s.routines.active.includes(id)
-            const open = E.routineUnlocked(s, id)
-            return (
-              <article key={id} className={`card routine${on ? ' on' : ''}${!owned && !open ? ' locked' : ''}`}>
-                <div><h3>{r.name}</h3><p>{owned || open ? r.text : `To unlock: ${r.unlock.toLowerCase()}`}</p></div>
-                {owned ? <button className="secondary" aria-pressed={on} onClick={() => dispatch({ type: 'toggleRoutine', id })}>{on ? 'Turn off' : 'Turn on'}</button>
-                  : open && <button className="secondary" aria-disabled={!night || s.slots <= 0} disabled={!night} onClick={() => dispatch({ type: 'installRoutine', id })}>{night ? 'Set up' : 'Tonight'}<small>1 slot{r.cost ? `, ${money(r.cost)}` : ''}</small></button>}
-              </article>
-            )
-          })}
-        </section>
-      )}
+      <section>
+        <h2>Routines <small>{s.routines.active.length} of {E.routineSlots(s)} running</small></h2>
+        <p className="fine">A chore you have done enough by hand can run itself. {night ? `Change what runs as often as you like tonight.` : 'Routines can only change at night.'} After {E.MASTERY} {unit}s of running, one becomes second nature and does half as much again.</p>
+        {routines.map((id) => {
+          const r = ROUTINES[id]
+          const owned = s.routines.owned.includes(id)
+          const on = s.routines.active.includes(id)
+          const open = E.routineUnlocked(s, id)
+          const days = s.routineDays[id] ?? 0
+          return (
+            <article key={id} className={`card routine${on ? ' on' : ''}${!owned && !open ? ' locked' : ''}`}>
+              <div><h3>{r.name}</h3><p>{r.text}</p>{owned ? <p className="fine">{E.mastered(s, id) ? 'Second nature: half as strong again' : days || on ? `Second nature in ${E.MASTERY - days} more ${unit}${E.MASTERY - days > 1 ? 's' : ''}` : 'Ready to run'}</p> : !open && <p className="fine">To unlock: {r.unlock.toLowerCase()} ({Math.min(r.need, Math.floor(r.have(s))).toLocaleString('en-US')} of {r.need.toLocaleString('en-US')})</p>}</div>
+              {owned ? <button className="secondary" disabled={!night} aria-pressed={on} onClick={() => dispatch({ type: 'toggleRoutine', id })}>{on ? 'Turn off' : 'Turn on'}{!night && <small>Tonight</small>}</button>
+                : open && <button className="secondary" aria-disabled={s.slots <= 0} disabled={!night} onClick={() => dispatch({ type: 'installRoutine', id })}>{night ? 'Set up' : 'Tonight'}<small>1 slot{r.cost ? `, ${money(r.cost)}` : ''}</small></button>}
+            </article>
+          )
+        })}
+      </section>
       {c && (
         <section>
           <h2>Home</h2>
@@ -71,7 +77,8 @@ export function You({ run: s }: { run: RunState }) {
           {s.ai && <li><b>New Game+: {E.AI_ERA.name}</b><span>{E.AI_ERA.rules.map(([name]) => name).join(', ')}.</span></li>}
           {(s.twist || s.daily || s.difficulty !== 'standard') && <li><b>{[s.daily && 'Daily couch', s.difficulty !== 'standard' && E.DIFFICULTY[s.difficulty].name, s.twist && E.TWIST[s.twist].name].filter(Boolean).join(', ')}</b><span>{s.twist ? E.TWIST[s.twist].text : s.daily ? 'The same start for everyone today.' : E.DIFFICULTY[s.difficulty].text}</span></li>}
           {s.act === 1 && <li><b>Staying with {FRIEND[s.friend].name}</b><span>{FRIEND[s.friend].perk}. {FRIEND[s.friend].quirk}.</span></li>}
-          {s.breaks.map((b) => <li key={b}><b>{BREAK[b].name}</b><span>{BREAK[b].text}</span></li>)}
+          {room?.perk && <li><b>Your room: {room.name}</b><span>{room.perk}</span></li>}
+          {upgrades.map((b) => <li key={b.id}><b>{b.name}{b.times > 1 && ` ×${b.times}`}</b><span>{b.text}</span></li>)}
         </ul>
       </section>
       {s.log.length > 0 && (

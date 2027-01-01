@@ -51,11 +51,11 @@ export function Logo({ id }: { id: string }) {
   return <svg className="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill={COMPANY[id].color} /><path d="M0 40 40 0v40Z" fill="#000" opacity=".13" /><path d={MARKS[n % MARKS.length]} fill="#fff" /></svg>
 }
 
-export function Meter({ label, value, max = 100, tone = 'teal', mark, lowIsGood }: { label: string; value: number; max?: number; tone?: 'teal' | 'gold' | 'rose' | 'violet'; mark?: number; lowIsGood?: boolean }) {
+export function Meter({ label, value, max = 100, tone = 'teal', mark, unit, lowIsGood }: { label: string; value: number; unit?: string; max?: number; tone?: 'teal' | 'gold' | 'rose' | 'violet'; mark?: number; lowIsGood?: boolean }) {
   const by = useChange(value)
   return (
     <div className={`meter ${tone}`} role="meter" aria-label={label} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={max}>
-      <span className="meter-row"><span className={by ? `gain ${by > 0 === !lowIsGood ? 'up' : 'down'}` : undefined}>{by ? `${by > 0 ? '+' : ''}${by}` : label}</span><b><Count value={value} />{max !== 100 ? `/${max}` : ''}</b></span>
+      <span className="meter-row"><span className={by ? `gain ${by > 0 === !lowIsGood ? 'up' : 'down'}` : undefined}>{by ? `${by > 0 ? '+' : ''}${by}` : label}</span><b><Count value={value} />{unit ?? (max !== 100 ? `/${max}` : '')}</b></span>
       <span className="meter-track"><i style={{ width: `${Math.min(100, (value / max) * 100)}%` }} />{mark !== undefined && <em style={{ left: `${mark}%` }} />}</span>
     </div>
   )

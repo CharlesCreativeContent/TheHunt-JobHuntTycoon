@@ -22,10 +22,10 @@ npm run dev
 
 ## How it plays
 
-- **Day and night.** Three slots by day, two by night. Act 2 turns days into weeks.
-- **Bottleneck to automation.** Do a chore by hand often enough and it can become a routine. Routine slots are limited.
+- **Day and night.** Three slots by day, two by night. Act 2 turns days into weeks. Every morning brings an upgrade to choose, and every evening an encounter.
+- **Bottleneck to automation.** Do a chore by hand often enough and it can become a routine, in both acts. Routine slots are limited, routines change only at night, and one that runs for six days or weeks gets half as strong again.
 - **Run, fail, learn.** The first run is rarely enough. Experience buys permanent Life Lessons for the next couch, and each friend has a three-part story that ends in a lasting perk.
-- **The climb.** Projects, a rival at every level, quarterly goals, a team to delegate to, and layoffs you can see coming.
+- **The climb.** Projects, a rival at every level, quarterly goals, a team whose morale helps or hurts you, and layoffs you can see coming.
 
 ## Where things are
 
@@ -50,7 +50,7 @@ Reaching executive opens the AI job market. It is a flag on the run (`ai`), chos
 - **Bot interviews:** the first round. A label hints at the style the bot likes, and one update changes it.
 - **At work:** AI rivals, riskier layoffs, and standing that fades faster.
 
-Bots play it with `playPlus` in `tests/bots.ts`, from the save of someone who has just won. Experts find a home on 35 to 48% of first tries, against 80 to 92% for a classic run from the same save. Typical players manage 13 to 20%, against 58 to 66%. Everyone wins within 12 tries.
+Bots play it with `playPlus` in `tests/bots.ts`, from the save of someone who has just won. Experts find a home on 30 to 38% of first tries, against 48 to 68% for a classic run from the same save. Typical players manage about 3%, against about 20%. Everyone wins within 12 tries.
 
 ### Daily couch and twists
 
@@ -62,11 +62,18 @@ The main dials are:
 
 - `DEPOSIT` in `engine/act1.ts`: what a first home costs
 - `BAR`, `PILE`, `PLAY_POINTS`, `PREP_POINTS`, and `PRACTICE` in `engine/hiring.ts`: replies and interviews
+- `BIG_DAYS` in `engine/act1.ts` and `content/upgrades.ts`: which mornings bring a big upgrade, and what the everyday ones give
+- `ROUTINES` in `content/routines.ts` and `engine/routines.ts`: what runs by itself, and how it unlocks
+- `TEAM` in `engine/act2.ts`: what high and low team morale do
 - `SHIFTS` in `content/shifts.ts`: what each gig pays and gives
 - `DEEP` in `engine/reducer.ts`: how much a practice question is worth
 - `PROMOTION` in `engine/act2.ts`, and the rival and layoff numbers in `engine/rivals.ts`
 
-Gentle and Tough are sets of modifiers in `engine/difficulty.ts`. The targets below are for Standard.
+Gentle and Tough are sets of modifiers in `engine/difficulty.ts`. `makeGame` in `engine/hiring.ts` also gives Tough more answers, more rounds, harder questions, and no labels.
+
+Rooms bought with Golden Tickets give a small bonus (`mods` in `economy/catalog.ts`). Daily couches ignore it, so that everyone plays the same day.
+
+The targets below are for Standard.
 
 Run `npm run balance` after changing one. Expert bots should win about 12 to 18% of first runs and find their first home around run 3 to 5. They should lose Act 2 in about 10 to 25% of attempts.
 
@@ -84,7 +91,7 @@ The game is live at https://job-hunt-tycoon.netlify.app, on the Netlify site `jo
 
 The app projects are in `ios/` and `android/`. They hold the same game, with saves in native storage, the phone's share sheet, and vibration.
 
-The `Apps` check on GitHub builds both on every pull request and plays them, Android in an emulator and iPhone in Apple's simulator. Open a finished run to download `the-hunt-android-test-app`, which installs on an Android phone.
+The `Apps` check on GitHub builds both after a merge to `main`, or when started by hand from the Actions tab, and plays them, Android in an emulator and iPhone in Apple's simulator. Open a finished run to download `the-hunt-android-test-app`, which installs on an Android phone.
 
 To run them yourself, use Node 24 or newer. iPhone needs a Mac with Xcode 26 or newer, and Android needs Android Studio.
 

@@ -21,9 +21,9 @@ export const SCREENER = { fit: 0.7, pass: 0.04, fail: -0.1 }
 export const DRAFT = { batch: 2, reply: -0.1, interview: -4 }
 export const AI_LAYOFF = 0.2
 /** Rents are set by an algorithm, and standing fades faster when a chart can replace you. */
-export const AI_MODS: Mods = { depositOff: -0.25, standingDecay: 3 }
+export const AI_MODS: Mods = { depositOff: -0.05, standingDecay: 3 }
 /** Extra points interviews ask for. Small in the first round, so a prepared player can always pass the bot. */
-export const AI_BAR = { first: 2, later: 11 }
+export const AI_BAR = { first: -1, later: 11 }
 /** How much faster an AI rival closes in each week. */
 export const AI_PACE = 7
 

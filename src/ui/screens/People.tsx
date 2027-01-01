@@ -14,7 +14,7 @@ export function People({ run: s }: { run: RunState }) {
       {s.contacts.map((c) => (
         <article key={c.id} className="card person">
           <Avatar look={c.look} face={c.warmth > 1 ? 'happy' : 'calm'} />
-          <div><h3>{c.name}</h3><p>{COMPANY[c.company].name}. Into {INTERESTS[c.interest].name.toLowerCase()}.</p><p className="fine">{WARMTH[c.warmth]}</p></div>
+          <div><h3>{c.name}</h3><p>{COMPANY[c.company].name}. Into {INTERESTS[c.interest]?.name.toLowerCase() ?? 'many things'}.</p><p className="fine">{WARMTH[c.warmth]}</p></div>
           <button className="secondary" disabled={!night || c.usedDay === s.day} aria-disabled={s.slots <= 0} onClick={() => dispatch({ type: 'message', contact: c.id })}>{c.usedDay === s.day ? 'Messaged' : !night ? 'Tonight' : c.warmth >= 2 ? 'Ask for a lead' : 'Catch up'}<small>1 slot, {COST.message} energy</small></button>
         </article>
       ))}

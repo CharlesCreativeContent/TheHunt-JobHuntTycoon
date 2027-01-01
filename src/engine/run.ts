@@ -1,5 +1,5 @@
 import { COMPANIES, FRIEND_STORIES, FRIENDS, INTERESTS, NAMES, PATHS, SHIFTS, STORY_PARTS } from '../content'
-import { offerBreaks } from './act2'
+import { offerBreaks } from './upgrades'
 import { AI_MODS } from './ai'
 import { DIFFICULTY } from './difficulty'
 import { clamp, DAY_SLOTS, lessonMods, maxEnergy, milestone, mod, SAVE_VERSION, sumMods, WORK_SLOTS } from './helpers'
@@ -7,9 +7,9 @@ import { makeListing } from './hiring'
 import { newMeta } from './meta'
 import { TWIST } from './twists'
 import { int, pick, sample } from './rng'
-import type { AutomationId, Difficulty, Interest, Meta, PathId, RunState, SkillId } from './types'
+import type { Difficulty, Interest, Meta, PathId, RunState, SkillId } from './types'
 
-export interface RunOptions { difficulty?: Difficulty; twist?: string | null; daily?: string; /** New Game+. Needs a win. */ ai?: boolean }
+export interface RunOptions { difficulty?: Difficulty; twist?: string | null; daily?: string; /** New Game+. Needs a win. */ ai?: boolean; /** The room theme in use, for its bonus. */ room?: string }
 export function newRun(own: Meta, path: PathId, friend: string, seed: number, opts: RunOptions = {}): RunState {
   // A daily run must be the same for everyone, so nothing the player has earned comes along.
   const meta = opts.daily ? { ...newMeta(), runs: own.runs } : own
@@ -34,7 +34,7 @@ export function newRun(own: Meta, path: PathId, friend: string, seed: number, op
     cash: 140, energy: 100, morale: 60, patience: 70,
     skills, study: {}, bullets: [{ id: `${main}-${path === 'creative' ? 'care' : path === 'business' ? 'metrics' : 'speed'}`, stretch: false }, { id: 'talk-teamwork', stretch: false }], tone: 'plain',
     listings: [], apps: [], applyCredit: 0, contacts: [], rep: {},
-    routines: { owned: [], active: [] },
+    routines: { owned: [], active: [] }, routineDays: {}, done: {}, room: opts.daily ? null : opts.room ?? null,
     counts: { browse: 0, apply: 0, gig: 0, study: 0, chat: 0, interviewWin: 0, rejected: 0 },
     apartments: [], job: null, networking: null, networkingDay: 0, interview: null, event: null, seenEvents: [],
     challenge: null, challengesDone: 0, career: null,
@@ -68,13 +68,3 @@ export function addContact(s: RunState, warmth: number, from?: { name: string; c
 
 /** Slots a given day offers, after the job takes its share. */
 export const daySlots = (s: RunState) => DAY_SLOTS - (s.job && s.day >= s.job.startDay ? WORK_SLOTS : 0)
-
-export function routineUnlocked(s: RunState, id: AutomationId): boolean {
-  switch (id) {
-    case 'alerts': return s.counts.browse >= 2
-    case 'templates': return s.counts.apply >= 4
-    case 'sidegig': return s.counts.gig >= 4
-    case 'autoapply': return s.counts.apply >= 9 && s.routines.owned.includes('templates')
-    case 'referrals': return s.contacts.filter((c) => c.warmth >= 2).length >= 2
-  }
-}

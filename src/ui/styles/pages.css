@@ -3,11 +3,19 @@
 .title-scene, .story-scene { min-height: 0; position: relative; overflow: hidden; }
 .title-scene .scene, .story-scene .scene { position: absolute; inset: 0; }
 .title-panel, .story-text { padding: 24px 24px calc(28px + var(--bottom)); width: min(100%, 560px); margin-inline: auto; display: grid; gap: 14px; }
-.title h1 { font-size: clamp(3.2rem, 17vw, 5rem); letter-spacing: -.03em; line-height: .9; color: #ffd166; font-weight: 850; }
-.title p { font-size: 1.1rem; }
-.title-links { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; }
-.title-links button { min-height: 44px; display: flex; align-items: center; gap: 5px; font-size: .95rem; white-space: nowrap; padding: 0; font-weight: 600; color: #cfe3e6; }
-.title-links b { background: #ffd166; color: #2b1a05; border-radius: 9px; padding: 0 7px; font-size: .85rem; }
+.title { grid-template-rows: auto minmax(220px, 1fr) auto auto; }
+.title h1 { font-size: clamp(3rem, 17vw, 5.2rem); letter-spacing: -.03em; line-height: .9; color: #ffd166; font-weight: 850; text-align: center; padding: calc(16px + var(--top)) 16px 12px; }
+.title-sub { text-align: center; background: #ffd166; color: #2b1a05; font: 800 clamp(1.25rem, 6.4vw, 1.9rem)/1.1 var(--display); letter-spacing: .01em; padding: 10px 16px; }
+.title-panel p { font-size: 1.1rem; text-align: center; }
+.title-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.title-links button { --chip: #7ee0c9; min-height: 58px; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; border-radius: 18px; background: #2b3e50; color: #fff; font: 700 clamp(.9rem, 4.1vw, 1.05rem)/1.15 var(--display); box-shadow: 0 4px 0 #121c27; transition: transform .12s, box-shadow .12s; }
+.title-links button:active { transform: translateY(4px); box-shadow: none; } .title-links button:hover { background: #34495d; }
+.title-links i { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; background: var(--chip); color: #16222e; }
+.title-links span { flex: 1; min-width: 0; } .title-links b { display: inline-block; background: #ffd166; color: #2b1a05; border-radius: 9px; padding: 1px 8px; font-size: .85rem; }
+.title-links .scraps { --chip: #ff9f80; } .title-links .style { --chip: #c9b6ff; } .title-links .to-settings { --chip: #b9cad6; }
+.title-links :is(.scraps, .to-settings) { flex-direction: row-reverse; text-align: right; padding: 8px 8px 8px 12px; }
+.plan ol { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; counter-reset: plan; } .plan li { counter-increment: plan; padding-left: 38px; position: relative; } .plan li::before { content: counter(plan); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--pop); color: var(--pop-ink); display: grid; place-items: center; font: 800 .95rem var(--display); }
+.room-perk { font-weight: 650; }
 .story h1 { font-size: 1.9rem; color: #ffd166; } .story p { font-size: 1.1rem; max-width: 46ch; }
 .story-text > * { animation: rise .4s both; }
 .ending { max-height: 66dvh; overflow-y: auto; } .story .reached { font-weight: 700; }
@@ -40,7 +48,6 @@
 .notice button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 10px; background: #0a5c62; color: #fff; font-weight: 650; }
 .save-warning { position: fixed; inset: 0 0 auto; z-index: 50; background: #c13848; color: #fff; padding: calc(8px + var(--top)) 16px 8px; text-align: center; font-weight: 600; }
 
-.title-links { grid-template-columns: auto auto; gap: 2px 28px; justify-content: start; }
 .chapter { font-weight: 650; color: #cfe3e6; font-size: .95rem !important; }
 .line { background: #fdfefc; color: #1d2b3a; padding: 13px 18px; border-radius: 20px 20px 20px 5px; max-width: 88%; justify-self: start; min-height: 88px; } .line.you { background: #ffd166; border-radius: 20px 20px 5px 20px; justify-self: end; } .line b { font-size: .85rem; } .line p { font-size: 1.08rem; font-weight: 550; }
 .story .choices button { background: #34475a; color: #fff; } .perk { font-weight: 650; color: #ffd166; } .best { justify-self: start; background: #ffd166; color: #2b1a05; font-weight: 700; border-radius: 10px; padding: 2px 12px; }

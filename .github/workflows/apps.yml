@@ -1,6 +1,7 @@
 name: Apps
+# Slow, so not on pull requests. Start it by hand from the Actions tab, or merge to main.
 on:
-  pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
 permissions:

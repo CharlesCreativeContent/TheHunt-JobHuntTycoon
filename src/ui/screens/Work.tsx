@@ -1,11 +1,29 @@
 import { COMPANY, SKILLS } from '../../content'
 import * as E from '../../engine'
 import type { RunState } from '../../engine'
-import { GOALS, RIVAL_STYLE } from '../../content'
-import { ActionCard, Meter, Why } from '../bits'
+import { GOALS, RIVAL_STYLE, ROUTINES } from '../../content'
+import { ActionCard, Meter, money, Why } from '../bits'
 import { Avatar, BotAvatar } from '../scenes/Person'
 import { dispatch } from '../store'
 import { SkillList } from './You'
+
+const signed = (n: number) => `${n > 0 ? '+' : ''}${Math.round(n)}`
+/** What team morale is, what it is doing to you, and where it is heading. */
+function Team({ run: s }: { run: RunState }) {
+  const c = s.career!
+  const m = Math.round(c.teamMorale)
+  const state = m >= E.TEAM.high ? 'high' : m <= E.TEAM.low ? 'low' : 'fine'
+  return (
+    <section className={`card team-card ${state}`}>
+      <h2>Your team</h2>
+      <Meter label="Team morale" unit="%" value={c.teamMorale} tone="violet" mark={E.TEAM.high} />
+      <p><b>{m}%: {state === 'high' ? 'they have your back' : state === 'low' ? 'someone is updating a resume' : 'doing all right'}.</b> They work at {Math.round(E.teamPace(s) * 100)}% speed when you delegate. {state === 'high' ? `Every week they take ${E.TEAM.relief} stress off you and add ${E.TEAM.lift} standing.` : state === 'low' ? `Every week it costs you ${E.TEAM.drag} standing, and someone may quit.` : `At ${E.TEAM.high}% they lower your stress and raise your standing. At ${E.TEAM.low}% people start to quit.`}</p>
+      <p className="fine">{signed(E.teamDrift(s))}% a week{c.delegating && c.project ? ' while you delegate' : ''}. Support your team to raise it.</p>
+      <ul className="team">{c.members.map((p) => <li key={p.name} className={p.skill === c.project?.skill ? 'fit' : ''}><Avatar look={p.look} face={state === 'high' ? 'happy' : state === 'low' ? 'tired' : 'calm'} size={54} /><b>{p.name.split(' ')[0]}</b><small>{SKILLS[p.skill].name}</small></li>)}</ul>
+      <p className="fine">People do twice as much on projects in their own field.</p>
+    </section>
+  )
+}
 
 export function Work({ run: s }: { run: RunState }) {
   const c = s.career!
@@ -31,6 +49,7 @@ export function Work({ run: s }: { run: RunState }) {
     </section>
   )
   const goal = E.goalProgress(c)
+  const ready = E.nextRoutine(s)
   const risk = Math.round(E.layoffRisk(s) * 100)
   const quarter = (
     <>
@@ -42,14 +61,16 @@ export function Work({ run: s }: { run: RunState }) {
       )}
     </>
   )
-  if (s.phase === 'night')
+  if (['night', 'drill', 'event'].includes(s.phase))
     return (
       <>
         <div className="actions">
           <ActionCard icon="moon" title="Switch off" text="Stress -17" cost="1 slot" dim={out} onClick={() => dispatch({ type: 'rest' })} />
           <ActionCard icon="phone" title="Take a recruiter call" text={c.hopOffer ? 'You have an offer to answer' : 'Might lead to a bigger job elsewhere'} cost="1 slot" dim={out || !!c.hopOffer} onClick={() => dispatch({ type: 'recruiterCall' })} />
+          {ready && <ActionCard hot icon="gear" title="Set up a routine" text={`${ROUTINES[ready].name} is ready. ${ROUTINES[ready].text}.`} cost={`1 slot${ROUTINES[ready].cost ? `, ${money(ROUTINES[ready].cost)}` : ''}`} dim={out} onClick={() => dispatch({ type: 'installRoutine', id: ready })} />}
         </div>
         <SkillList run={s} study />
+        {c.members.length > 0 && <Team run={s} />}
         {quarter}{hop}{promo}
       </>
     )
@@ -69,9 +90,9 @@ export function Work({ run: s }: { run: RunState }) {
       )}
       <div className="actions">
         <ActionCard icon="case" title="Work on it" text={c.project ? `Progress +${E.workOutput(s)}` : 'Pick a project first'} cost={`1 slot, stress +${E.workStress(s)}`} dim={out || !c.project} onClick={() => dispatch({ type: 'work' })} />
-        <ActionCard icon="coffee" title="Coffee with a boss" text={`Standing +${9 + Math.round(s.skills.talk * 1.2)}`} cost="1 slot, stress +3" dim={out} onClick={() => dispatch({ type: 'politics' })} />
-        {c.members.length > 0 && <ActionCard icon="people" title="Support your team" text={`Team morale ${Math.round(c.teamMorale)}, +24`} cost="1 slot" dim={out} onClick={() => dispatch({ type: 'mentor' })} />}
-        {c.members.length > 0 && <ActionCard hot={c.delegating} icon="gear" title={c.delegating ? 'Delegating: on' : 'Delegate'} text={`Your team adds ${E.teamOutput(s)} a week, costs 9 morale`} cost="Free" onClick={() => dispatch({ type: 'toggleDelegate' })} />}
+        <ActionCard icon="coffee" title="Coffee with a boss" text={`Standing +${E.coffeeStanding(s)}`} cost="1 slot, stress +3" dim={out} onClick={() => dispatch({ type: 'politics' })} />
+        {c.members.length > 0 && <ActionCard icon="people" title="Support your team" text={`Team morale ${Math.round(c.teamMorale)}%, +24`} cost="1 slot" dim={out} onClick={() => dispatch({ type: 'mentor' })} />}
+        {c.members.length > 0 && <ActionCard hot={c.delegating} icon="gear" title={c.delegating ? 'Delegating: on' : 'Delegate'} text={`Your team adds ${E.teamOutput(s)} a week. Team morale ${signed(E.teamDrift({ ...s, career: { ...c, delegating: true, project: c.project ?? c.options[0] } }))}% a week.`} cost="Free" onClick={() => dispatch({ type: 'toggleDelegate' })} />}
       </div>
       {quarter}
       {c.rival && (
@@ -82,7 +103,7 @@ export function Work({ run: s }: { run: RunState }) {
           {!c.rival.ally && <div className="pair"><button className="secondary" disabled={c.rival.asked} aria-disabled={out} onClick={() => dispatch({ type: 'rival', move: 'befriend' })}>{c.rival.bot ? (c.rival.asked ? 'Tried to manage it' : 'Take charge of it') : c.rival.asked ? 'Tried lunch' : 'Ask to lunch'}<small>{c.rival.bot ? (c.rival.asked ? 'It declined' : '1 slot, uses your best skill') : c.rival.asked ? 'They passed' : '1 slot, might win them over'}</small></button><button className="secondary" aria-disabled={out} onClick={() => dispatch({ type: 'rival', move: 'compete' })}>{c.rival.bot ? 'Outshine it' : 'Outshine them'}<small>1 slot, stress +6</small></button></div>}
         </section>
       )}
-      {c.members.length > 0 && <section className="card"><h2>Your team</h2><ul className="team">{c.members.map((m) => <li key={m.name} className={m.skill === c.project?.skill ? 'fit' : ''}><Avatar look={m.look} face={c.teamMorale > 60 ? 'happy' : c.teamMorale < 30 ? 'tired' : 'calm'} size={54} /><b>{m.name.split(' ')[0]}</b><small>{SKILLS[m.skill].name}</small></li>)}</ul><p className="fine">People do twice as much on projects in their own field.</p></section>}
+      {c.members.length > 0 && <Team run={s} />}
       {hop}{promo}
     </>
   )

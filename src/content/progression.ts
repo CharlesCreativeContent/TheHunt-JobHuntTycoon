@@ -1,7 +1,8 @@
-import type { AutomationId, Mods } from '../engine/types'
+import type { Mods, SkillId } from '../engine/types'
+import { UPGRADES } from './upgrades'
 
 /** Permanent upgrades bought with Experience between runs. `mods` apply once per rank. */
-export interface Lesson { id: string; name: string; text: string; costs: number[]; mods: Mods; needs?: string; branch: 'mind' | 'hustle' | 'people' }
+export interface Lesson { id: string; name: string; text: string; costs: number[]; mods: Mods; needs?: string; branch: 'mind' | 'hustle' | 'people' | 'climb' }
 export const LESSONS: Lesson[] = [
   { id: 'muscle', name: 'Muscle memory', text: 'Start with up to +1 level per rank in skills you have learned before', costs: [15, 35, 65], mods: {}, branch: 'mind' },
   { id: 'focus', name: 'Learned how you learn', text: '+15% study progress', costs: [25, 50], mods: { study: 0.15 }, branch: 'mind' },
@@ -16,12 +17,30 @@ export const LESSONS: Lesson[] = [
   { id: 'draft', name: 'A better first draft', text: '+6% chance of a reply', costs: [20, 45], mods: { reply: 0.06 }, branch: 'people' },
   { id: 'guest', name: 'Good houseguest', text: 'Your friend loses patience more slowly', costs: [15, 30], mods: { patienceDrain: -0.4 }, branch: 'people' },
   { id: 'boundaries', name: 'Logging off', text: 'Work causes 1 less stress', costs: [40, 80], mods: { stressWork: -1 }, needs: 'guest', branch: 'people' },
+  { id: 'footing', name: 'Hit the ground running', text: 'Start the job with 15 performance', costs: [20, 45], mods: { startPerf: 15 }, branch: 'climb' },
+  { id: 'known', name: 'They asked for you by name', text: 'Start the job with 8 more standing', costs: [20, 45], mods: { startStanding: 8 }, branch: 'climb' },
+  { id: 'deepwork', name: 'One thing at a time', text: 'Project work goes 8% faster', costs: [30, 60, 95], mods: { workOutput: 0.08 }, needs: 'footing', branch: 'climb' },
+  { id: 'payrise', name: 'Say the number first', text: '+10% salary', costs: [30, 65], mods: { salary: 0.1 }, needs: 'footing', branch: 'climb' },
+  { id: 'seen', name: 'Seen, not loud', text: 'Standing fades 0.6 slower every week', costs: [30, 60, 90], mods: { standingDecay: -0.6 }, needs: 'known', branch: 'climb' },
+  { id: 'order', name: 'You know their coffee order', text: 'Coffee with a boss gives 3 more standing', costs: [25, 55], mods: { politics: 3 }, needs: 'known', branch: 'climb' },
+  { id: 'weekends', name: 'A real weekend', text: 'Recover 2 more stress every week', costs: [30, 65], mods: { weekRest: 2 }, branch: 'climb' },
+  { id: 'evenings', name: 'Evenings are yours', text: 'One more slot every evening at work', costs: [120], mods: { eveningSlots: 1 }, needs: 'weekends', branch: 'climb' },
+  { id: 'race', name: 'It was never a race', text: 'Rivals move 1.5 points slower every week', costs: [35, 70], mods: { rivalPace: -1.5 }, branch: 'climb' },
+  { id: 'rooms', name: 'Bigger rooms', text: '+4 on promotion interviews', costs: [35, 75], mods: { promo: 4 }, needs: 'race', branch: 'climb' },
+  { id: 'crew', name: 'The team comes first', text: 'Team morale +2 every week, and your team gets 10% more done', costs: [40, 80], mods: { teamCare: 2, teamWork: 0.1 }, branch: 'climb' },
+  { id: 'parachute', name: 'A golden handshake', text: 'Once a run, a layoff passes you by', costs: [110], mods: { parachute: 1 }, needs: 'crew', branch: 'climb' },
   { id: 'reader', name: 'Room reader', text: '+1 social energy at events', costs: [25], mods: { social: 1 }, needs: 'oldfriend', branch: 'people' },
 ]
 export const LESSON = Object.fromEntries(LESSONS.map((l) => [l.id, l])) as Record<string, Lesson>
 
-/** Temporary upgrades: pick one of three. Several feed each other on purpose. */
-export interface LuckyBreak { id: string; name: string; text: string; mods: Mods; act?: 1 | 2; now?: { cash?: number; morale?: number; stress?: number } }
+/** Upgrades for the rest of a run: pick one of three. Several feed each other on purpose. */
+export interface LuckyBreak {
+  id: string; name: string; text: string; mods: Mods; act?: 1 | 2
+  /** Happens on the spot. `apply` is free applications, `referral` new referred listings, and `rep` counts at every company on the board. */
+  now?: { cash?: number; energy?: number; morale?: number; patience?: number; stress?: number; standing?: number; perf?: number; teamMorale?: number; study?: [SkillId | 'main', number]; apply?: number; referral?: number; rep?: number; rival?: number }
+  /** An everyday one from upgrades.ts, which can come back. */
+  small?: boolean
+}
 export const BREAKS: LuckyBreak[] = [
   { id: 'podcast', name: 'Podcasts on the job', text: 'Every gig also teaches your main skill a little', mods: { gigStudy: 0.5 }, act: 1 },
   { id: 'cart', name: 'Borrowed cargo bike', text: 'Gigs pay $12 more', mods: { gigPay: 12 }, act: 1 },
@@ -30,7 +49,7 @@ export const BREAKS: LuckyBreak[] = [
   { id: 'printer', name: 'Library printer card', text: 'Send 1 more application per slot', mods: { applyBatch: 1 }, act: 1 },
   { id: 'board', name: 'Insider job board', text: 'Searches find 2 more listings', mods: { boardSize: 2 }, act: 1 },
   { id: 'blazer', name: 'The lucky blazer', text: '+7 on every interview', mods: { interview: 7 } },
-  { id: 'planner', name: 'A planner you actually use', text: '+1 routine slot', mods: { routineSlots: 1 }, act: 1 },
+  { id: 'planner', name: 'A planner you actually use', text: '+1 routine slot', mods: { routineSlots: 1 } },
   { id: 'nap', name: 'Blackout curtains', text: 'Sleep restores 10 more energy', mods: { sleep: 10 }, act: 1 },
   { id: 'refund', name: 'Surprise tax refund', text: '$160, right now', mods: {}, now: { cash: 160 }, act: 1 },
   { id: 'face', name: 'One of those faces', text: '+1 social energy, and new contacts start warm', mods: { social: 1, warmContacts: 1 } },
@@ -52,17 +71,14 @@ export const BREAKS: LuckyBreak[] = [
   { id: 'plant', name: 'Desk plant named Gerald', text: 'Work causes 2 less stress', mods: { stressWork: -2 }, act: 2 },
   { id: 'visible', name: 'Good at being seen', text: 'Standing fades more slowly', mods: { standingDecay: -1.5 }, act: 2 },
   { id: 'flow', name: 'Noise-cancelling headphones', text: 'Project work goes 20% faster', mods: { workOutput: 0.2 }, act: 2 },
+  { id: 'sponsor', name: 'Someone important likes you', text: '+5 on promotion interviews, and coffee with a boss gives 3 more standing', mods: { promo: 5, politics: 3 }, act: 2 },
+  { id: 'weekendoff', name: 'The phone has an off button', text: 'Recover 4 more stress every week', mods: { weekRest: 4 }, act: 2 },
+  { id: 'slowrival', name: 'Your rival took up golf', text: 'Rivals move 3 points slower every week', mods: { rivalPace: -3 }, act: 2 },
+  { id: 'snacks', name: 'A snack budget', text: 'Team morale +4 every week, and your team gets 15% more done', mods: { teamCare: 4, teamWork: 0.15 }, act: 2 },
+  { id: 'lateshift', name: 'The cleaners know your name', text: 'One more slot every evening', mods: { eveningSlots: 1 }, act: 2 },
   { id: 'raise', name: 'A raise, in writing', text: '+15% salary', mods: { salary: 0.15 }, act: 2 },
 ]
-export const BREAK = Object.fromEntries(BREAKS.map((b) => [b.id, b])) as Record<string, LuckyBreak>
-
-export const ROUTINES: Record<AutomationId, { name: string; text: string; fixes: string; unlock: string; cost: number }> = {
-  alerts: { name: 'Job alerts', text: 'Finds 2 listings every morning', fixes: 'Searching eats your day', unlock: 'Search the board 2 times', cost: 0 },
-  templates: { name: 'Resume templates', text: 'Send 2 more applications per slot', fixes: 'Applying is slow', unlock: 'Send 4 applications', cost: 0 },
-  sidegig: { name: 'Standing gig', text: 'Earns $30 every morning for 9 energy', fixes: 'Gigs eat your day', unlock: 'Work 4 gigs', cost: 40 },
-  autoapply: { name: 'Auto-apply script', text: 'Sends 2 applications every morning. Companies can tell.', fixes: 'Applying at all', unlock: 'Send 9 applications, and own templates', cost: 60 },
-  referrals: { name: 'Referral pipeline', text: 'A warm contact skips you to an interview every 4 days', fixes: 'Nobody writes back', unlock: 'Have 2 warm contacts', cost: 0 },
-}
+export const BREAK = Object.fromEntries([...BREAKS, ...UPGRADES].map((b) => [b.id, b])) as Record<string, LuckyBreak>
 
 /** Milestones pay Experience once per run, and Golden Tickets once ever. */
 export const MILESTONES: Record<string, { name: string; xp: number; tickets: number }> = {

@@ -35,7 +35,7 @@ const TABS: { id: Tab; name: string; icon: string; act1?: boolean }[] = [
 function placeOf(s: RunState): Place {
   const c = s.career
   if (!c) return s.phase === 'movein' ? 'studio' : 'couch'
-  if (s.phase === 'day' || s.phase === 'event' || s.phase === 'review') return c.level >= 4 ? 'corner' : c.level >= 2 ? 'office' : 'cubicle'
+  if (s.phase === 'day' || s.phase === 'review') return c.level >= 4 ? 'corner' : c.level >= 2 ? 'office' : 'cubicle'
   return (['studio', 'flat', 'loft'] as const)[c.home - 1]
 }
 
@@ -47,7 +47,7 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
   const [cover, setCover] = useState(60)
   useLayoutEffect(() => { const h = hud.current?.offsetHeight; if (h && h !== cover) setCover(h) })
   const c = s.career
-  const night = s.phase === 'night' || s.phase === 'drill'
+  const night = s.phase === 'night' || s.phase === 'drill' || s.phase === 'event'
   const time: Time = night ? 'night' : s.phase === 'morning' || s.phase === 'break' ? 'morning' : 'day'
   const active = s.act === 2 && TABS.find((t) => t.id === tab)?.act1 ? 'today' : tab
   useEffect(() => { document.querySelector('.panel')?.scrollTo(0, 0); window.scrollTo(0, 0) }, [active, s.phase])
@@ -65,6 +65,7 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
   const mood: Face = low ? 'tired' : (c ? c.stress < 30 : s.morale > 75) ? 'happy' : 'calm'
   const felt = fx.feeling && FELT[fx.feeling.kind]
   const alerts = s.apps.filter((a) => a.status === 'offer' || E.interviewOpen(s, a)).length
+  const big = s.breakChoices.some((id) => !BREAK[id].small)
   let body: ReactNode
   if (active === 'jobs') body = <Jobs run={s} />
   else if (active === 'resume') body = <Resume run={s} key={`${s.tone}${s.bullets.map((b) => b.id + b.stretch)}`} />
@@ -88,9 +89,9 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
           <button className="icon-btn" aria-label="Settings" onClick={() => open('settings')}><Icon name="gear" /></button>
         </div>
       </div>
-      <div className="stats">
+      <div className={`stats${c?.members.length ? ' four' : ''}`}>
         {c ? (
-          <><Meter label="Performance" value={c.perf} tone="gold" /><Meter label="Standing" value={c.standing} mark={E.PROMOTION[c.level]?.standing} /><Meter label="Stress" value={c.stress} tone="rose" lowIsGood /></>
+          <><Meter label="Performance" value={c.perf} tone="gold" /><Meter label="Standing" value={c.standing} mark={E.PROMOTION[c.level]?.standing} /><Meter label="Stress" value={c.stress} tone="rose" lowIsGood />{c.members.length > 0 && <Meter label="Team" unit="%" value={c.teamMorale} tone="violet" mark={E.TEAM.high} />}</>
         ) : (
           <><Meter label="Energy" value={s.energy} max={E.maxEnergy(s)} tone="gold" /><Meter label="Morale" value={s.morale} /><Meter label={g.settings.text === 3 ? 'Patience' : `${FRIEND[s.friend].name}'s patience`} value={s.patience} tone="violet" /></>
         )}
@@ -104,8 +105,8 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
         {body}
       </div>
       <div className="dock">
-        {s.phase === 'day' && <button className="next" data-coach="next" onClick={() => { dispatch({ type: 'goHome' }); setTab('today') }}><Pips left={s.slots} total={c ? E.WEEK_SLOTS : E.daySlots(s)} /><span>{s.slots ? 'Head home early' : 'Head home'}</span><Icon name="moon" /></button>}
-        {night && <button className="next" data-coach="next" onClick={() => { dispatch({ type: 'sleep' }); setTab('today') }}><Pips left={s.slots} total={2} /><span>{c ? 'End the week' : 'Go to sleep'}</span><Icon name="sun" /></button>}
+        {s.phase === 'day' && <button className="next" data-coach="next" onClick={() => { dispatch({ type: 'goHome' }); setTab('today') }}><Pips left={s.slots} total={c ? E.weekSlots(s) : E.daySlots(s)} /><span>{s.slots ? 'Head home early' : 'Head home'}</span><Icon name="moon" /></button>}
+        {night && <button className="next" data-coach="next" onClick={() => { dispatch({ type: 'sleep' }); setTab('today') }}><Pips left={s.slots} total={c ? E.eveningSlots(s) : E.NIGHT_SLOTS} /><span>{c ? 'End the week' : 'Go to sleep'}</span><Icon name="sun" /></button>}
         <nav aria-label="Game sections">
           {TABS.filter((t) => s.act === 1 || !t.act1).map((t) => (
             <button key={t.id} data-coach={t.id} aria-current={active === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
@@ -115,8 +116,8 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
         </nav>
       </div>
       {s.phase === 'break' && (
-        <Sheet title="Something goes your way" key="break" tone="lucky">
-          <p>Pick one. It lasts for the rest of this run.</p>
+        <Sheet title={big ? 'Something goes your way' : c ? 'This week\'s upgrade' : 'Today\'s upgrade'} key={`break${s.day}-${c?.week}-${s.breaks.length}`} tone="lucky">
+          <p>{big ? 'A big one. Pick one, and it lasts for the rest of this run.' : 'Pick one. Some happen right now, and the rest last for the whole run and add up.'}</p>
           <div className="choices">{s.breakChoices.map((id) => <button key={id} onClick={() => dispatch({ type: 'pickBreak', id })}><b>{BREAK[id].name}</b><span>{BREAK[id].text}</span></button>)}</div>
         </Sheet>
       )}

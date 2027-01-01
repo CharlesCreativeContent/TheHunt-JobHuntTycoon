@@ -28,7 +28,7 @@ async function open(size: { width: number; height: number }, saves: Record<strin
   await page.goto(at)
   await page.evaluate((s: Record<string, unknown>) => { for (const k in s) localStorage.setItem(`thehunt.${k}`, JSON.stringify(s[k])) }, saves)
   if (Object.keys(saves).length) await page.reload()
-  const click = async (name: string | RegExp) => page.getByRole('button', { name }).first().click()
+  const click = async (name: string | RegExp) => page.getByRole('button', { name, exact: name === 'Next' }).first().click() // Answers can contain the word too.
   const shot = async (name: string) => {
     await page.waitForTimeout(450)
     const wide = await page.evaluate(() => {
@@ -42,7 +42,8 @@ async function open(size: { width: number; height: number }, saves: Record<strin
     if (clipped.length) problems.push(`${name} at ${size.width}px: text taller than its button: ${clipped.join(' | ')}`)
     const hidden = await page.evaluate(() => {
       const m = document.querySelector('.message')?.getBoundingClientRect()
-      if (!m) return []
+      // A sheet opens on top of everything, messages included.
+      if (!m || document.querySelector('dialog[open]')) return []
       return [...document.querySelectorAll('button:not(.message button), .scene [data-face]')].filter((e) => { const r = e.getBoundingClientRect(); const clip = e.closest('.panel')?.getBoundingClientRect().top ?? 0; return r.width > 0 && r.bottom > clip + 4 && m.bottom > clip + 1 && r.left < m.right - 1 && r.right > m.left + 1 && r.top < m.bottom - 1 && r.bottom > m.top + 1 }).map((e) => e.textContent || 'a face')
     })
     if (hidden.length) problems.push(`${name} at ${size.width}px: a message covers ${hidden.join(', ')}`)
@@ -51,7 +52,15 @@ async function open(size: { width: number; height: number }, saves: Record<strin
   /** Dismisses a full-screen moment. */
   const clear = async () => { await page.locator('.moment').waitFor(); await page.keyboard.press('Escape'); await page.locator('.moment').waitFor({ state: 'detached' }) }
   const save = (slot: string) => page.evaluate((k: string) => JSON.parse(localStorage.getItem(k)!), `thehunt.${slot}`)
-  return { page, click, shot, save, ctx, clear }
+  /** Goes home, and deals with whatever the evening brings. */
+  const evening = async () => {
+    await click(/Head home/)
+    await page.locator('dialog .choices button').first().waitFor()
+    assert.equal((await save('run')).phase, 'event')
+    await page.locator('dialog .choices button').first().click()
+    await page.locator('dialog').waitFor({ state: 'detached' })
+  }
+  return { page, click, shot, save, ctx, clear, evening }
 }
 const base = () => {
   const s = E.newRun(E.newMeta(), 'tech', 'sam', 11)
@@ -61,8 +70,11 @@ const base = () => {
 const PHONE = { width: 390, height: 844 }
 
 async function firstRun() {
-  const { page, click, shot, save, ctx } = await open(PHONE)
+  const { page, click, shot, save, ctx, evening } = await open(PHONE)
   await shot('title')
+  const [name, scene, under, scraps, settings] = await Promise.all(['.title h1', '.title-scene', '.title-sub', '.scraps span', '.to-settings span'].map((q) => page.locator(q).boundingBox()))
+  assert.ok(name!.y + name!.height <= scene!.y + 1 && under!.y >= scene!.y + scene!.height - 1, 'the name sits above the picture, and the rest under it')
+  for (const b of [scraps!, settings!]) assert.ok(b.x > PHONE.width / 2)
   await click('Start the hunt')
   await shot('story')
   for (const b of ['Next', 'Next', 'Move in']) await click(b)
@@ -87,7 +99,7 @@ async function firstRun() {
   await click('Quick Apply')
   assert.equal((await save('run')).apps.length, 1)
   await page.getByText(/send another/).waitFor()
-  await click(/Head home/)
+  await evening()
   await page.getByText(/Study a career skill first/).waitFor()
   await shot('night')
   await page.getByText('Deep', { exact: true }).click()
@@ -108,6 +120,8 @@ async function firstRun() {
   assert.deepEqual(await save('run'), before, 'a reload keeps the run')
   await click('Go to sleep')
   assert.equal((await save('run')).day, 2)
+  await page.getByText("Today's upgrade").waitFor()
+  await shot('upgrade')
   await ctx.close()
 }
 
@@ -225,7 +239,7 @@ async function failAndReturn() {
 async function climb() {
   const s = base()
   s.job = { listing: { ...s.listings[0] }, startDay: 3, owed: 0 }
-  s.cash = 4000
+  s.cash = 6500
   const { page, click, shot, save, ctx, clear } = await open(PHONE, { run: s })
   await click(/Continue/)
   await click(/View apartments/)
@@ -261,7 +275,11 @@ async function climb() {
   assert.ok((await save('wallet')).entries.some((e: { id: string }) => e.id === 'first:level1'))
   await page.locator('dialog .choices button').first().click()
   await click(/Head home/)
+  await shot('encounter')
+  await page.locator('dialog .choices button').first().click()
   await shot('evening')
+  await page.getByRole('button', { name: 'You', exact: true }).click()
+  await shot('you-climb')
   await ctx.close()
 }
 
@@ -272,7 +290,7 @@ async function newChoices() {
   const app = E.sendApplication(s, { ...s.listings[0], id: 900, company: 'crumbly' })
   Object.assign(app, { status: 'interview', day: 11, willReply: true })
   for (let i = 0; i < 4; i++) s.listings.push(E.makeListing(s))
-  const { page, click, shot, save, ctx } = await open(PHONE, { run: s })
+  const { page, click, shot, save, ctx, evening } = await open(PHONE, { run: s })
   await click(/Continue/)
   await page.locator('.shifts').scrollIntoViewIfNeeded()
   await shot('gigs')
@@ -283,14 +301,13 @@ async function newChoices() {
   await shot('why')
   await click(/Send the best/)
   assert.equal((await save('run')).apps.length, 3)
-  await click(/Head home/)
+  await evening()
   await shot('prepare')
   await click(/Prepare for Crumbly/)
   await click(/^Jobs/)
   await shot('prepared')
   await click('Go to sleep')
-  // An ordinary night leads straight into the next day, or to a report if there is news.
-  assert.ok(['day', 'event', 'morning'].includes((await save('run')).phase))
+  assert.equal((await save('run')).phase, 'break')
   await ctx.close()
 }
 
@@ -453,6 +470,9 @@ async function withoutTouch(kind: 'keys' | 'pad') {
   await reach('Quick Apply')
   assert.equal((await save('run')).apps.length, 1)
   await press('next')
+  assert.equal(await phase(), 'event')
+  await press('down')
+  await press('choose')
   assert.equal(await phase(), 'night')
   await reach(/^Rest/)
   // Play on to a job, a home, and the first week of Act 2, whatever comes up on the way.
@@ -491,7 +511,7 @@ async function withoutTouch(kind: 'keys' | 'pad') {
   assert.deepEqual([(await save('run')).act, await phase()], [2, 'day'])
   await shot(`${kind}-work`)
   await press('next')
-  assert.equal(await phase(), 'night')
+  assert.equal(await phase(), 'event')
   await ctx.close()
 }
 const keyboardOnly = () => withoutTouch('keys')
@@ -503,7 +523,7 @@ async function comfort() {
     const settings = { text: 3, contrast: true, calm: true, fast: true, guide: false }
     const s = base()
     Object.assign(E.sendApplication(s, { ...s.listings[0], id: 900, company: 'crumbly' }), { status: 'interview', day: 10 })
-    const { click, shot, ctx } = await open({ width, height }, { run: s, settings })
+    const { click, shot, ctx, page } = await open({ width, height }, { run: s, settings })
     await shot('comfort-title')
     await click('Settings')
     await shot('comfort-settings')
@@ -512,6 +532,8 @@ async function comfort() {
     await shot('comfort-today')
     for (const t of [/^Jobs/, /^Resume/, /^People/, /^You$/]) { await click(t); await shot(`comfort-${String(t).replace(/\W/g, '').toLowerCase()}`) }
     await click(/Head home/)
+    await shot('comfort-encounter')
+    await page.locator('dialog .choices button').first().click()
     await shot('comfort-night')
     await ctx.close()
   }))
@@ -693,13 +715,76 @@ async function otherSizes() {
     const b = await open(size, { run: exec })
     await b.click(/Continue/)
     await b.shot('director')
-    await b.click(/Head home/)
+    await b.evening()
     await b.shot('loft')
     await b.ctx.close()
   }
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, hostBadge, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus }
+/** Changing jobs in the first month, routines by day and night, eyes that stay put, and where old applications go. */
+async function requests() {
+  const s = base()
+  s.job = { listing: { ...s.listings[0], company: 'crumbly', pay: 90 }, startDay: 3, owed: 90 }
+  const statuses = ['rejected', 'offer', 'ghosted', 'sent', 'interview'] as const
+  for (const [i, status] of statuses.entries()) Object.assign(E.sendApplication(s, { ...E.makeListing(s), id: 900 + i, company: status === 'offer' ? 'zest' : E.makeListing(s).company, pay: 140 }), { status, day: 12, note: status })
+  s.routines = { owned: ['alerts'], active: ['alerts'] }
+  s.difficulty = 'tough'
+  const { page, click, shot, save, ctx, clear, evening } = await open(PHONE, { run: s })
+  await click(/Continue/)
+  await page.getByText('Look for a better job').waitFor()
+  await click(/^You$/)
+  assert.equal(await page.getByRole('button', { name: /^Turn off/ }).isDisabled(), true)
+  await click(/^Jobs/)
+  await shot('switch')
+  const order = await page.locator('.applist em').evaluateAll((all) => all.map((e) => e.className))
+  assert.deepEqual([order[0], ...order.slice(1).sort()], ['sent', 'ghosted', 'rejected'])
+  await click('Quit and switch')
+  await clear().catch(() => {})
+  assert.equal((await save('run')).job.listing.pay, 140)
+  await click(/^Today/)
+  await evening()
+  await click(/^You$/)
+  await click(/^Turn off/)
+  assert.deepEqual((await save('run')).routines.active, [])
+  await shot('routines')
+  await ctx.close()
+  // An interview on Tough, with the speaker's eyes watched for a few blinks.
+  const t = base()
+  t.difficulty = 'tough'
+  const app = E.sendApplication(t, { ...t.listings[0], company: 'crumbly' })
+  Object.assign(app, { status: 'interview', day: 10, prep: E.makeGame(t, 'room', 'tech') })
+  const b = await open(PHONE, { run: t })
+  await b.click(/Continue/)
+  await b.click(/Go to your interview/)
+  await b.click(/Go to the interview/)
+  await b.click('Sit down')
+  await b.shot('tough-room')
+  const moved = await b.page.evaluate(async () => {
+    const eyes = [...document.querySelectorAll('.iv-face .blink')]
+    const start = eyes.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 })
+    // Hold the animation at its closed point, where the eyes used to drop.
+    for (const a of eyes.flatMap((e) => e.getAnimations())) { a.pause(); const d = Number(a.effect!.getTiming().duration); let worst = 0, at = 0; for (let t = 0; t < d; t += d / 200) { a.currentTime = t; const h = (a.effect as KeyframeEffect).target!.getBoundingClientRect().height; if (!worst || h < worst) { worst = h; at = t } } a.currentTime = at }
+    return [eyes.length, Math.max(0, ...eyes.map((e, i) => { const r = e.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - start[i]) }))]
+  })
+  assert.ok(moved[0] > 0 && moved[1] < 1.5, `eyes move ${moved[1]}px in a blink (${moved[0]} found)`)
+  await b.ctx.close()
+  // A team, and what its morale does.
+  for (const teamMorale of [25, 85]) {
+    const m = base()
+    m.job = { listing: m.listings[0], startDay: 1, owed: 0 }
+    E.enterAct2(m, { id: 1, name: 'Studio', quirk: '', deposit: 1, rent: 100, calm: 0 })
+    Object.assign(m, { phase: 'day', slots: 3, breakChoices: [] })
+    Object.assign(m.career!, { level: 1, teamMorale, members: makeMembers(m, 3) })
+    const c = await open(PHONE, { run: m })
+    await c.click(/Continue/)
+    await c.page.locator('.stats').getByText('Team').waitFor()
+    await c.page.locator('.team-card').scrollIntoViewIfNeeded()
+    await c.shot(`team${teamMorale}`)
+    await c.ctx.close()
+  }
+}
+
+const SCENARIOS: Record<string, () => Promise<void>> = { requests, firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, hostBadge, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus }
 // Name some scenarios to run only those: npm run e2e -- climb firstRun
 const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
 // A few at a time. All at once starves a small machine, and screens stop drawing long enough for taps to time out.

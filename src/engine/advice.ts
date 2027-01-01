@@ -1,12 +1,15 @@
 import { DEPOSIT } from './act1'
 import { layoffNear, layoffRisk } from './rivals'
-import { promotionBlockers, topSkill, PROMOTION } from './act2'
+import { promotionBlockers, TEAM, topSkill, PROMOTION } from './act2'
 import { interviewOpen, PREP_POINTS, resumeMatch } from './hiring'
-import { routineUnlocked } from './run'
-import { hasRoutine, routineSlots } from './helpers'
-import { COMPANY, SKILLS } from '../content'
+import { routinesFor, routineUnlocked } from './routines'
+import { routineSlots } from './helpers'
+import { COMPANY, ROUTINES, SKILLS } from '../content'
 import { lessonStatus } from './meta'
 import type { Meta, RunState, SkillId } from './types'
+
+/** A routine you could set up tonight, if there is room for one. */
+export const nextRoutine = (s: RunState) => (s.slots > 0 && s.routines.active.length < routineSlots(s) ? routinesFor(s.act).find((id) => !s.routines.owned.includes(id) && routineUnlocked(s, id) && s.cash >= ROUTINES[id].cost) : undefined)
 
 /** One line on the most useful thing to do next. It also names the current bottleneck. */
 export function advice(s: RunState): string {
@@ -18,13 +21,17 @@ export function advice(s: RunState): string {
     if (c.rival && !c.rival.ally && c.rival.perf >= 75 && s.phase === 'day') return `${c.rival.name} is about to take your promotion. ${c.rival.bot ? 'Outshine it, or take charge of it.' : 'Outshine them, or win them over.'}`
     if (!c.project && s.phase === 'day') return 'Pick a project. Bigger ones earn more performance but need more weeks.'
     if (!promotionBlockers(s).length) return s.phase === 'night' ? 'You are ready for the next title. Rest up and ask next week.' : 'You are ready. Ask for the promotion.'
+    if (c.members.length && c.teamMorale <= TEAM.low && s.phase === 'day') return `Team morale is ${Math.round(c.teamMorale)}%. Support your team before somebody quits.`
     if (c.members.length && !c.delegating && s.phase === 'day') return 'You cannot do it all now. Delegate, and keep an eye on team morale.'
     if (c.perf > 60 && topSkill(s) < PROMOTION[c.level].skill) return `Your work is good. Study a career skill to ${PROMOTION[c.level].skill} for the next title.`
+    const ready = s.phase === 'night' && nextRoutine(s)
+    if (ready) return `You have room for a routine, and "${ROUTINES[ready].name}" is ready. Set it up under You.`
     if (s.phase === 'night') return 'Evenings are yours. Rest to shed stress, or study for the next title.'
     return 'Finish projects for performance, keep standing up, and keep stress down.'
   }
   const offer = s.apps.find((a) => a.status === 'offer')
   if (offer && !s.job) return 'You have an offer. Accept it in Jobs, or ask for more first.'
+  if (offer && s.job && offer.listing.pay > s.job.listing.pay) return `${COMPANY[offer.listing.company].name} pays $${offer.listing.pay - s.job.listing.pay} a day more than your job. Accept in Jobs, and you switch tomorrow.`
   const interview = s.apps.find((a) => interviewOpen(s, a))
   if (interview && s.phase === 'day') return 'An interview is waiting. Go today: late means missed.'
   if (s.patience < 25) return 'Your friend is running out of patience. Do some chores tonight.'
@@ -34,8 +41,8 @@ export function advice(s: RunState): string {
   if (s.phase === 'night') {
     const ahead = !s.job && s.apps.find((a) => a.status === 'interview' && !a.prep)
     if (ahead && s.slots > 0) return `Prepare for ${COMPANY[ahead.listing.company].name} tonight. You will know what to expect, and it is worth ${PREP_POINTS} points.`
-    if (routineUnlocked(s, 'alerts') && !s.routines.owned.length) return 'Searching by hand eats your day. Set up job alerts in Routines.'
-    if (routineUnlocked(s, 'templates') && !hasRoutine(s, 'templates') && s.routines.active.length < routineSlots(s)) return 'Applying is the slow part now. Resume templates would help.'
+    const ready = nextRoutine(s)
+    if (ready) return `You have room for a routine, and "${ROUTINES[ready].name}" is ready. Set it up under You.`
     if (s.bullets.length < 4) return 'Your resume has room. Add lines that match the jobs you want.'
     return 'Evenings are for study. Better skills mean more replies and easier interviews.'
   }
@@ -66,11 +73,11 @@ export function lookBack(s: RunState, meta: Meta): LookBack {
   const [bottleneck, wanted]: [string, string[]] = (() => {
     switch (s.end?.reason) {
       case 'executive': return ['Nothing. You made it.', []]
-      case 'burnout': return ['Stress. Rest two evenings in a row whenever it passes 60.', ['boundaries', 'guest']]
-      case 'laidoff': return ['Standing. Coffee with a boss before a layoff round cuts your risk the most.', ['calm', 'muscle', 'boundaries']]
+      case 'burnout': return ['Stress. Rest two evenings in a row whenever it passes 60.', ['weekends', 'boundaries', 'evenings']]
+      case 'laidoff': return ['Standing. Coffee with a boss before a layoff round cuts your risk the most.', ['known', 'seen', 'order', 'parachute']]
       case 'patience': return ['Your friend ran out of patience. One evening of chores buys about a week.', ['guest']]
     }
-    if (s.act === 2) return ['You still had road ahead of you.', ['boundaries', 'calm']]
+    if (s.act === 2) return ['You still had road ahead of you.', ['footing', 'deepwork', 'boundaries']]
     if (s.job) return ['Money. You had the job, but not the deposit in time.', ['sock', 'rates', 'deposit']]
     if (s.milestones.includes('firstOffer')) return ['Time. The offer came, but you never started.', ['draft', 'calm']]
     if (n.apply < 12) return [`Too few applications. You sent ${n.apply}, and strong runs send 30 or more.`, ['stamina', 'routine', 'draft']]

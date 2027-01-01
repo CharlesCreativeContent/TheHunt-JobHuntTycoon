@@ -1,6 +1,6 @@
 import { pathSkills, ROUTINES, SHIFT, SKILLS } from '../../content'
 import * as E from '../../engine'
-import type { AutomationId, RunState } from '../../engine'
+import type { RunState } from '../../engine'
 import { ActionCard, money } from '../bits'
 import { Icon } from '../Icon'
 import { dispatch } from '../store'
@@ -41,29 +41,30 @@ function Shifts({ run: s }: { run: RunState }) {
 }
 
 export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume' | 'people' | 'you') => void }) {
-  const day = s.phase !== 'night'
+  const day = !['night', 'drill', 'event'].includes(s.phase)
   const out = s.slots <= 0
   const interview = s.apps.find((a) => E.interviewOpen(s, a))
-  const ahead = !s.job && s.apps.find((a) => a.status === 'interview' && !a.prep)
+  const ahead = s.apps.find((a) => a.status === 'interview' && !a.prep)
   const ch = s.challenge
-  const routines = (Object.keys(ROUTINES) as AutomationId[]).filter((id) => !s.routines.owned.includes(id) && E.routineUnlocked(s, id))
+  const routines = E.routinesFor(1).filter((id) => !s.routines.owned.includes(id) && E.routineUnlocked(s, id))
   const wait = s.networkingDay - s.day
+  const looking = s.listings.length || !s.job
   return (
     <>
       {ch && (
         <section className="challenge">
           <h2>{ch.recruiter}</h2>
           {ch.state === 'offered' ? (
-            <><p>"{ch.text}"</p><p className="reward">Pays {money(ch.cash)} and {ch.tickets} Golden Ticket</p>
+            <><p>"{ch.text}"</p><p className="reward">Pays {money(ch.cash)} and {ch.tickets} Golden Ticket</p>{day && <p className="fine">Answer before you head home, or it goes to someone else.</p>}
               <div className="row"><button className="quiet" onClick={() => dispatch({ type: 'answerChallenge', accept: false })}>Pass</button><button className="secondary" onClick={() => dispatch({ type: 'answerChallenge', accept: true })}>Take it on</button></div></>
           ) : <p>{ch.progress} of {ch.target} {GOALS[ch.goal]}, due by day {ch.due}. Pays {money(ch.cash)}.</p>}
         </section>
       )}
       {day ? (
         <div className="actions">
-          {interview && !s.job && <ActionCard hot icon="chat" title="Go to your interview" text={`${interview.listing.title}, ${interview.round === 1 ? 'first round' : 'final round'}`} cost="1 slot, 10 energy" dim={out} onClick={() => go('jobs')} />}
-          {!s.job && <ActionCard icon="search" title="Search the board" text="Find new listings" cost={`1 slot, ${E.COST.browse} energy`} dim={out} onClick={() => dispatch({ type: 'browse' })} />}
-          {!s.job && <ActionCard icon="send" title="Apply to jobs" text={s.applyCredit ? `${s.applyCredit} more this slot` : `${s.listings.length} listing${s.listings.length === 1 ? '' : 's'}, ${E.applyBatch(s)} per slot`} cost={s.applyCredit ? 'Free' : `1 slot, ${E.COST.apply} energy`} dim={!s.applyCredit && out} onClick={() => go('jobs')} />}
+          {interview && <ActionCard hot icon="chat" title="Go to your interview" text={`${interview.listing.title}, ${interview.round === 1 ? 'first round' : 'final round'}`} cost="1 slot, 10 energy" dim={out} onClick={() => go('jobs')} />}
+          <ActionCard icon="search" title={s.job ? 'Look for a better job' : 'Search the board'} text={s.job ? 'You can switch any time' : 'Find new listings'} cost={`1 slot, ${E.COST.browse} energy`} dim={out} onClick={() => dispatch({ type: 'browse' })} />
+          {!!looking && <ActionCard icon="send" title="Apply to jobs" text={s.applyCredit ? `${s.applyCredit} free application${s.applyCredit > 1 ? 's' : ''} left` : `${s.listings.length} listing${s.listings.length === 1 ? '' : 's'}, ${E.applyBatch(s)} per slot`} cost={s.applyCredit ? 'Free' : `1 slot, ${E.COST.apply} energy`} dim={!s.applyCredit && out} onClick={() => go('jobs')} />}
           {wait === 0 ? <ActionCard icon="people" title="Networking event" text="Today only. Meet four people." cost={`1 slot, ${E.COST.network} energy, $${E.COST.networkCash}`} dim={out} onClick={() => dispatch({ type: 'network' })} />
             : <ActionCard icon="people" title="Networking event" text={wait > 0 ? `Next one in ${wait} day${wait > 1 ? 's' : ''}` : 'Date to be announced'} dim onClick={() => {}} />}
           <ActionCard icon="key" title="View apartments" text={s.apartments.length ? 'See three different places' : 'See what a deposit costs'} cost={`1 slot, ${E.COST.view} energy`} dim={out} onClick={() => dispatch({ type: 'viewApartments' })} />

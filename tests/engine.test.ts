@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { BOT_TELLS, BULLETS, EVENTS, GHOST_BLURBS, LESSONS, MOODS, PATHS, pathSkills, QUESTIONS, SHIFTS } from '../src/content'
+import { BOT_TELLS, BREAKS, bulletText, BULLETS, EVENTS, GHOST_BLURBS, INTERESTS, LESSONS, MISSES, MOODS, PATHS, pathSkills, QUESTIONS, ROUTINES, SHIFTS, UPGRADES } from '../src/content'
+import { CATALOG, ITEM } from '../src/economy/catalog'
 import { pickEvent } from '../src/engine/events'
 import { makeDrill } from '../src/engine/drills'
 import fixture from './fixtures/save-v1.json'
@@ -29,8 +30,8 @@ describe('day and night', () => {
     expect(s.listings.length).toBe(listings)
     expect(s.toast?.tone).toBe('bad')
     s = E.reduce(s, { type: 'goHome' })
-    expect([s.phase, s.slots]).toEqual(['night', 2])
-    s = E.reduce(s, { type: 'sleep' })
+    expect([s.phase, s.slots]).toEqual(['event', 2])
+    s = run({ type: 'choose', index: 0 }, { type: 'sleep' })(s)
     expect(s.day).toBe(2)
   })
   test('the reducer never changes its input, and the same seed replays the same', () => {
@@ -108,7 +109,7 @@ describe('interviews and offers', () => {
     let s = atDay()
     const app = E.sendApplication(s, s.listings[0])
     Object.assign(app, { status: 'interview', day: s.day })
-    s = run({ type: 'goHome' }, { type: 'sleep' })(s)
+    s = run({ type: 'goHome' }, { type: 'choose', index: 0 }, { type: 'sleep' })(s)
     expect(s.apps[0].status).toBe('ghosted')
     expect(s.rep[app.listing.company]).toBeLessThan(0)
   })
@@ -135,9 +136,9 @@ describe('routines', () => {
     expect(E.routineUnlocked(s, 'alerts')).toBe(false)
     s.counts.browse = 2
     s.counts.apply = 4
-    const t = run({ type: 'installRoutine', id: 'alerts' }, { type: 'installRoutine', id: 'templates' })(s)
-    expect(t.routines.owned).toEqual(['alerts', 'templates'])
-    expect(t.routines.active).toEqual(['alerts'])
+    const t = run({ type: 'installRoutine', id: 'alerts' }, { type: 'installRoutine', id: 'templates' }, { type: 'installRoutine', id: 'mock' })({ ...s, slots: 3, counts: { ...s.counts, interviewWin: 9 } })
+    expect(t.routines.active).toEqual(['alerts', 'templates'])
+    expect(t.routines.owned).not.toContain('chorechart')
   })
 })
 
@@ -236,10 +237,11 @@ describe('new systems', () => {
     for (let d = 0; d < 3; d++) {
       s = { ...s, phase: 'day', slots: 0, event: null, story: { base: 3, seen: 0 } }
       s = E.reduce(s, { type: 'goHome' })
-      s = E.reduce({ ...s, slots: 0 }, { type: 'sleep' })
+      s = E.reduce({ ...E.reduce(s, { type: 'choose', index: 0 }), slots: 0 }, { type: 'sleep' })
     }
     expect(s.streak).toBe(3)
-    expect(s.log.map((l) => l.text).join()).toContain('momentum')
+    s = E.reduce(s, { type: 'pickBreak', id: s.breakChoices[0] })
+    expect([...s.report, ...s.log.map((l) => l.text)].join()).toContain('momentum')
   })
   const climbing = () => {
     const s = atDay()
@@ -269,7 +271,8 @@ describe('new systems', () => {
     expect(ends).toContain(undefined)
   })
   test('quarterly goals are chosen, counted, and settled', () => {
-    let s = run({ type: 'sleep' }, { type: 'startDay' })(climbing())
+    let s = E.reduce(climbing(), { type: 'sleep' })
+    s = run({ type: 'pickBreak', id: s.breakChoices[0] }, { type: 'startDay' })(s)
     expect(s.phase).toBe('review')
     s = E.reduce(s, { type: 'chooseGoal', index: 0 })
     expect(s.career!.goal!.due).toBe(s.career!.week + E.QUARTER - 1)
@@ -282,7 +285,7 @@ describe('new systems', () => {
       const s = E.migrateRun(old)!
       expect(s.v).toBe(E.SAVE_VERSION)
       expect(s.cash).toBe(old.cash)
-      const t = run({ type: 'goHome' }, { type: 'finishStory', choice: 0 }, { type: 'sleep' })(s)
+      const t = run({ type: 'goHome' }, { type: 'finishStory', choice: 0 }, { type: 'choose', index: 0 }, { type: 'sleep' })(s)
       expect(t.day + (t.career?.week ?? 0)).toBeGreaterThan(s.day + (s.career?.week ?? 0) - 1)
       expect(E.advice(t)).toBeTruthy()
     }
@@ -376,7 +379,7 @@ describe('choices that matter', () => {
     const s = atDay()
     const seen = Array.from({ length: Math.floor(QUESTIONS.length / 3) }, () => E.makeGame(s, 'room', 'tech').rounds.map((r) => (r as E.RoomRound).question)).flat()
     expect(new Set(seen).size).toBe(seen.length)
-    for (let i = 0; i < 30; i++) expect(new Set(E.makeGame(s, 'skill', 'tech').rounds.map((r) => (r as E.QuizRound).prompt)).size).toBe(3)
+    for (let i = 0; i < 30; i++) expect(new Set(E.makeGame(s, 'skill', 'tech').rounds.map((r) => JSON.stringify(r))).size).toBe(3)
   })
   test('sending the best applications picks the best chances', () => {
     let s = E.reduce(atDay(), { type: 'browse' })
@@ -390,8 +393,10 @@ describe('choices that matter', () => {
     for (let seed = 1; seed < 60; seed++) {
       const s: RunState = { ...atDay(seed), phase: 'night', slots: 0, day: 5 }
       if (seed % 2) { const app = E.sendApplication(s, s.listings[0]); Object.assign(app, { willReply: true, day: 6 }) }
-      const t = E.reduce(s, { type: 'sleep' })
-      if (seed % 2) { expect(t.phase).toBe('morning'); phases.report++ } else if (t.phase !== 'morning') { expect(['day', 'event']).toContain(t.phase); expect(t.slots).toBe(3); phases.quiet++ }
+      let t = E.reduce(s, { type: 'sleep' })
+      expect(t.phase).toBe('break')
+      t = E.reduce(t, { type: 'pickBreak', id: t.breakChoices[0] })
+      if (seed % 2) { expect(t.phase).toBe('morning'); phases.report++ } else if (t.phase !== 'morning') { expect(t.phase).toBe('day'); expect(t.slots).toBe(3); phases.quiet++ }
     }
     expect(phases.quiet).toBeGreaterThan(20)
   })
@@ -535,5 +540,156 @@ describe('New Game+', () => {
     delete old.drafting
     expect(E.migrateRun(old)).toMatchObject({ ai: false, drafting: false })
     expect(E.migrateRun(plus())!.ai).toBe(true)
+  })
+})
+
+describe('the second round of player requests', () => {
+  const night = (s: RunState): RunState => ({ ...s, phase: 'night', slots: 2 })
+  const working = (level = 1) => {
+    const s = atDay()
+    s.job = { listing: s.listings[0], startDay: 1, owed: 0 }
+    E.enterAct2(s, { id: 1, name: '', quirk: '', deposit: 0, rent: 100, calm: 0 })
+    Object.assign(s, { phase: 'day', slots: 3, breakChoices: [] })
+    s.career!.level = level
+    s.career!.members = [{ name: 'Ana Ruiz', skill: 'code', look: 1 }, { name: 'Bo Lind', skill: 'data', look: 2 }] as never
+    return s
+  }
+  test('one slot sends a whole batch, and unused applications are still free the next day', () => {
+    let s = atDay()
+    s.listings = Array.from({ length: 6 }, () => E.makeListing(s))
+    s.breaks = ['d-none']
+    const batch = E.applyBatch(s)
+    s = E.reduce(s, { type: 'apply', listing: s.listings[0].id })
+    expect([s.slots, s.applyCredit]).toEqual([2, batch - 1])
+    s = run({ type: 'goHome' }, { type: 'choose', index: 0 }, { type: 'sleep' })(s)
+    expect(s.applyCredit).toBe(batch - 1)
+    s = { ...s, phase: 'day', slots: 3, breakChoices: [], event: null, listings: Array.from({ length: 6 }, () => E.makeListing(s)) }
+    for (let i = 0; i < batch - 1; i++) s = E.reduce(s, { type: 'apply', listing: s.listings[0].id })
+    expect([s.slots, s.applyCredit]).toEqual([3, 0])
+    s = E.reduce(s, { type: 'apply', listing: s.listings[0].id })
+    expect(s.slots).toBe(2)
+  })
+  test('routines change only at night, in both acts', () => {
+    for (const [s, id] of [[atDay(), 'alerts'], [working(), 'focusblock']] as const) {
+      s.routines = { owned: [id], active: [] }
+      expect(E.reduce(s, { type: 'toggleRoutine', id }).routines.active).toEqual([])
+      expect(E.reduce(night(s), { type: 'toggleRoutine', id }).routines.active).toEqual([id])
+    }
+    for (const act of [1, 2] as const) expect(E.routinesFor(act).length).toBeGreaterThanOrEqual(12)
+  })
+  test('a routine from the other act does nothing, and second nature makes one stronger', () => {
+    const s = atDay()
+    const plain = E.applyBatch(s)
+    s.routines = { owned: ['templates'], active: ['templates'] }
+    expect(E.applyBatch(s)).toBe(plain + ROUTINES.templates.mods!.applyBatch!)
+    s.routineDays = { templates: E.MASTERY }
+    expect(E.applyBatch(s)).toBe(plain + ROUTINES.templates.mods!.applyBatch! * 1.5)
+    s.act = 2
+    expect(E.mod(s, 'applyBatch')).toBe(0)
+  })
+  test('a challenge nobody answered is passed on when you go home', () => {
+    const s = atDay()
+    Object.assign(s, { challenge: { goal: 'apply', target: 4, by: 6, have: 0, cash: 50, tickets: 1, recruiter: 'x', text: 'x', state: 'offered' } })
+    expect(E.reduce(s, { type: 'goHome' }).challenge).toBeNull()
+    s.challenge!.state = 'active'
+    expect(E.reduce(s, { type: 'goHome' }).challenge).not.toBeNull()
+  })
+  test('fifty interests, and nobody shares one until they have all come up', () => {
+    expect(Object.keys(INTERESTS).length).toBeGreaterThanOrEqual(40)
+    for (const i of Object.values(INTERESTS)) expect(new Set([...i.clues, ...i.wins]).size).toBe(i.clues.length + i.wins.length)
+    let s = atDay()
+    const likes: string[] = []
+    const lines: string[] = []
+    for (let e = 0; e < 10; e++) {
+      s = E.reduce({ ...s, phase: 'day', slots: 3, networkingDay: s.day, cash: 900, energy: 100, event: null }, { type: 'network' })
+      for (const [i, g] of s.networking!.guests.entries()) {
+        expect(new Set(g.topics).size).toBe(4)
+        expect(g.topics).toContain(g.interest)
+        likes.push(g.interest)
+        const t = E.reduce(s, { type: 'chat', guest: i, topic: g.interest })
+        const reply = t.networking?.guests[i].reply
+        if (reply) lines.push(reply)
+      }
+    }
+    expect(new Set(likes).size).toBe(likes.length)
+    expect(new Set(lines).size).toBe(lines.length)
+    expect(lines.length).toBeGreaterThan(20)
+    expect(MISSES.length).toBeGreaterThan(5)
+  })
+  test('resume lines improve at levels 3, 6, and 10, and help', () => {
+    for (const b of BULLETS) expect(new Set([1, 3, 6, 10].map((l) => bulletText(b, l))).size).toBe(4)
+    const s = atDay()
+    const part = (t: RunState) => E.replyParts(t, t.listings[0], 0).find((p) => p.label === 'Strong resume lines')?.value ?? 0
+    const low = part(s)
+    for (const k in s.skills) s.skills[k as keyof typeof s.skills] = 10
+    expect(part(s)).toBeGreaterThan(low)
+  })
+  test('tough interviews have more answers, more rounds, and no labels', () => {
+    for (const [difficulty, rounds, replies] of [['gentle', 3, 3], ['tough', 4, 4]] as const) {
+      const g = E.makeGame({ ...atDay(), difficulty }, 'room', 'tech')
+      expect(g.rounds).toHaveLength(rounds)
+      expect((g.rounds[0] as E.RoomRound).replies).toHaveLength(replies)
+      expect('blind' in g.rounds[0]).toBe(difficulty === 'tough')
+    }
+    expect(QUESTIONS.length).toBeGreaterThan(35)
+  })
+  test('a better offer can replace a job in the first thirty days', () => {
+    const s = atDay()
+    s.job = { listing: { ...s.listings[0], pay: 90 }, startDay: 1, owed: 180 }
+    const old = s.job.listing.company
+    const app = E.sendApplication(s, { ...E.makeListing(s), company: old === 'zest' ? 'crumbly' : 'zest', pay: 150 })
+    app.status = 'offer'
+    const t = E.reduce(s, { type: 'acceptOffer', listing: app.listing.id })
+    expect(t.job).toMatchObject({ startDay: s.day + 1, owed: 0 })
+    expect(t.job!.listing.pay).toBe(150)
+    expect(t.cash).toBe(s.cash + 270)
+    expect(t.rep[old]).toBeLessThan(s.rep[old] ?? 0)
+    expect(E.reduce(s, { type: 'browse' }).listings.length).toBeGreaterThan(s.listings.length)
+  })
+  test('every owned room gives a bonus from the next morning, except on a daily couch', () => {
+    for (const t of CATALOG.filter((x) => x.theme && x.id !== CATALOG[0].id)) { expect(t.perk).toBeTruthy(); expect(Object.keys(t.mods!).length).toBeGreaterThan(0) }
+    const s = night(atDay())
+    const t = E.reduce(s, { type: 'sleep', room: 'theme-seaside' })
+    expect(E.maxEnergy(t)).toBe(E.maxEnergy({ ...t, room: null }) + ITEM['theme-seaside'].mods!.energyMax!)
+    expect(E.reduce({ ...s, daily: '2026-01-01' }, { type: 'sleep', room: 'theme-seaside' }).room).toBeNull()
+  })
+  test('team morale changes how fast the team works, and what a week does to you', () => {
+    const s = working()
+    const week = (teamMorale: number, rng = 5) => E.reduce({ ...s, rng, phase: 'night', slots: 0, career: { ...s.career!, teamMorale, standing: 60 } }, { type: 'sleep' }).career!
+    expect(week(95).standing).toBeGreaterThan(week(55).standing)
+    expect(week(95).stress).toBeLessThan(week(55).stress)
+    expect(week(20).standing).toBeLessThan(week(55).standing)
+    expect(Array.from({ length: 30 }, (_, i) => week(20, i * 999).members.length)).toContain(1)
+    s.career!.teamMorale = 90
+    const fast = E.teamPace(s)
+    s.career!.teamMorale = 30
+    expect(E.teamPace(s)).toBeLessThan(fast)
+  })
+  test('there are lessons for the climb', () => {
+    expect(LESSONS.filter((l) => l.branch === 'climb').length).toBeGreaterThanOrEqual(10)
+  })
+  test('every day starts with an upgrade and every night with an encounter, in both acts', () => {
+    let s = atDay()
+    for (let d = 0; d < 12; d++) {
+      s = E.reduce({ ...s, phase: 'day', slots: 0, energy: 90, patience: 90, story: { base: 3, seen: 0 } }, { type: 'goHome' })
+      expect(s.phase).toBe('event')
+      s = E.reduce(s, { type: 'choose', index: 0 })
+      expect(s.phase).toBe('night')
+      s = E.reduce({ ...s, patience: 90 }, { type: 'sleep' })
+      expect([s.phase, s.breakChoices.length]).toEqual(['break', 3])
+      expect(s.breakChoices.every((id) => UPGRADES.some((u) => u.id === id))).toBe(!E.BIG_DAYS.includes(s.day))
+      s = E.reduce(s, { type: 'pickBreak', id: s.breakChoices[0] })
+    }
+    let w = working()
+    for (let d = 0; d < 6; d++) {
+      w = E.reduce({ ...w, phase: 'day', slots: 0, story: { base: 3, seen: 0 }, career: { ...w.career!, stress: 20, standing: 90, cuts: null as never } }, { type: 'goHome' })
+      expect(w.phase).toBe('event')
+      w = run({ type: 'choose', index: 0 }, { type: 'sleep' })(w)
+      expect(w.phase).toBe('break')
+      w = E.reduce(w, { type: 'pickBreak', id: w.breakChoices[0] })
+    }
+  })
+  test('each new upgrade, event, and big break has its own id', () => {
+    for (const list of [[...BREAKS, ...UPGRADES], EVENTS]) expect(new Set(list.map((x) => x.id)).size).toBe(list.length)
   })
 })

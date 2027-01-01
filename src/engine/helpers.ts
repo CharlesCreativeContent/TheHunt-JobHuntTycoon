@@ -1,9 +1,10 @@
-import { BREAK, FRIEND, LESSONS, MILESTONES, SHIFT } from '../content'
+import { BREAK, FRIEND, LESSONS, MILESTONES, ROUTINES, SHIFT } from '../content'
 import { PATHS } from '../content/skills'
+import { ITEM } from '../economy/catalog'
 import { DRAFT } from './ai'
 import type { Effect, Meta, ModKey, Mods, RunState, SkillId } from './types'
 
-export const SAVE_VERSION = 3
+export const SAVE_VERSION = 4
 export const ACT1_DAYS = 30
 export const DAY_SLOTS = 3
 export const NIGHT_SLOTS = 2
@@ -19,14 +20,23 @@ export function sumMods(list: Mods[]): Mods {
 export const lessonMods = (meta: Meta): Mods =>
   sumMods(LESSONS.flatMap((l) => Array.from({ length: meta.lessons[l.id] ?? 0 }, () => l.mods)))
 
-/** Total of one modifier across lessons, friend, and lucky breaks. */
+/** After this many days or weeks a routine is second nature, and does half as much again. */
+export const MASTERY = 6
+export const mastered = (s: RunState, id: string) => (s.routineDays[id] ?? 0) >= MASTERY
+export const routinePower = (s: RunState, id: string) => (mastered(s, id) ? 1.5 : 1)
+/** Counts something done by hand. */
+export const tally = (s: RunState, k: string) => { s.done[k] = (s.done[k] ?? 0) + 1 }
+
+/** Total of one modifier across lessons, friend, upgrades, routines, and the room. */
 export const mod = (s: RunState, k: ModKey) =>
   (s.mods[k] ?? 0) + (FRIEND[s.friend]?.mods[k] ?? 0) + s.breaks.reduce((t, b) => t + (BREAK[b]?.mods[k] ?? 0), 0)
+  + s.routines.active.reduce((t, id) => t + (ROUTINES[id]?.act === s.act ? (ROUTINES[id].mods?.[k] ?? 0) * routinePower(s, id) : 0), 0)
+  + ((s.room && ITEM[s.room]?.mods?.[k]) || 0)
 
 export const maxEnergy = (s: RunState) => 100 + mod(s, 'energyMax')
-export const routineSlots = (s: RunState) => 1 + mod(s, 'routineSlots')
+export const routineSlots = (s: RunState) => 2 + mod(s, 'routineSlots')
 export const hasRoutine = (s: RunState, id: RunState['routines']['active'][number]) => s.routines.active.includes(id)
-export const applyBatch = (s: RunState) => 2 + mod(s, 'applyBatch') + (hasRoutine(s, 'templates') ? 2 : 0) + (s.drafting ? DRAFT.batch : 0)
+export const applyBatch = (s: RunState) => 2 + mod(s, 'applyBatch') + (s.drafting ? DRAFT.batch : 0)
 export const gigPay = (s: RunState) => 38 + mod(s, 'gigPay')
 export const gigEnergy = (s: RunState) => 23 + mod(s, 'gigEnergy')
 /** What one odd job pays and costs today. */
@@ -35,7 +45,7 @@ export function shiftTerms(s: RunState, id: string) {
   const tip = t.tips && t.tips.weather === weatherOn(s) ? t.tips.cash : 0
   return { pay: Math.round(gigPay(s) * t.pay) + tip, tip, energy: Math.max(4, gigEnergy(s) + t.energy) }
 }
-export const foodCost = (s: RunState) => Math.max(0, 12 + mod(s, 'food'))
+export const foodCost = (s: RunState) => Math.max(0, Math.round(12 + mod(s, 'food')))
 export const mainSkill = (s: RunState): SkillId => PATHS[s.path].skills[0]
 
 /** Adds a line to the message history. */

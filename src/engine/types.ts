@@ -8,7 +8,8 @@ export type SkillId =
   | 'design' | 'writing' | 'video'
 export type Trait = 'metrics' | 'teamwork' | 'speed' | 'care'
 export type Tone = 'plain' | 'formal' | 'buzzword'
-export type Interest = 'baking' | 'hiking' | 'gaming' | 'music' | 'plants' | 'trivia'
+/** A key of INTERESTS. */
+export type Interest = string
 
 /** Numeric modifiers. Lessons, friends, and lucky breaks all add into one of these. */
 export type ModKey =
@@ -17,7 +18,8 @@ export type ModKey =
   | 'study' | 'reply' | 'interview' | 'routineSlots' | 'applyBatch'
   | 'boardSize' | 'patienceDrain' | 'social' | 'warmContacts'
   | 'rejectionMorale' | 'rejectionStudy' | 'lieSafe' | 'xp'
-  | 'stressWork' | 'standingDecay' | 'workOutput' | 'salary'
+  | 'dayMorale' | 'stressWork' | 'standingDecay' | 'workOutput' | 'salary'
+  | 'startPerf' | 'startStanding' | 'politics' | 'weekRest' | 'eveningSlots' | 'rivalPace' | 'promo' | 'teamCare' | 'teamWork' | 'parachute'
 export type Difficulty = 'gentle' | 'standard' | 'tough'
 export type Mods = Partial<Record<ModKey, number>>
 
@@ -98,7 +100,8 @@ export interface Contact {
   look: number
 }
 
-export type AutomationId = 'alerts' | 'templates' | 'autoapply' | 'referrals' | 'sidegig'
+/** A key of ROUTINES. */
+export type AutomationId = string
 
 export interface Apartment {
   id: number
@@ -117,6 +120,8 @@ export interface Guest {
   look: number
   topics: Interest[]
   result: null | 'hit' | 'miss'
+  /** How it went, in words. */
+  reply?: string
 }
 export interface Networking {
   title: string
@@ -126,12 +131,13 @@ export interface Networking {
 
 export type GameKind = 'bot' | 'room' | 'star' | 'skill' | 'group'
 export type Style = 'concise' | 'story' | 'evidence' | 'buzz'
-export interface RoomRound { mood: string; tell: string; question: string; replies: { style: Style; text: string }[] }
+/** `blind` hides what kind of answer each one is. */
+export interface RoomRound { blind?: true; mood: string; tell: string; question: string; replies: { style: Style; text: string }[] }
 export interface StarRound { prompt: string; cards: { part: string; text: string }[] }
 export interface QuizRound { prompt: string; code?: string; options: string[]; answer: number; why: string }
 export interface GroupRound { speaker: string; look: number; line: string; replies: { text: string; value: number }[]; why: string }
 /** An interview with a bot. It likes one style until it updates itself. `mood` is the key into MOODS. */
-export interface BotRound { mood: string; tell: string; version: string; updated: boolean; question: string; replies: { style: Style; text: string }[] }
+export interface BotRound { blind?: true; mood: string; tell: string; version: string; updated: boolean; question: string; replies: { style: Style; text: string }[] }
 export type MiniGame =
   | { kind: 'bot'; rounds: BotRound[] }
   | { kind: 'group'; rounds: GroupRound[] }
@@ -261,6 +267,12 @@ export interface RunState {
   contacts: Contact[]
   rep: Record<string, number>
   routines: { owned: AutomationId[]; active: AutomationId[] }
+  /** Days or weeks each routine has been running. */
+  routineDays: Record<string, number>
+  /** How often other things were done by hand, for unlocking routines. */
+  done: Record<string, number>
+  /** The room theme whose bonus counts. Changes overnight. */
+  room: string | null
   counts: { browse: number; apply: number; gig: number; study: number; chat: number; interviewWin: number; rejected: number }
   apartments: Apartment[]
   job: { listing: Listing; startDay: number; owed: number } | null
@@ -311,7 +323,7 @@ export type Action =
   | { type: 'choose'; index: number }
   | { type: 'startDay' }
   | { type: 'goHome' }
-  | { type: 'sleep' }
+  | { type: 'sleep'; room?: string }
   | { type: 'browse' }
   | { type: 'apply'; listing: number }
   | { type: 'gig'; shift?: string }

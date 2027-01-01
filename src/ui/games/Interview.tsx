@@ -10,12 +10,12 @@ import { dispatch, useGame } from '../store'
 
 const RULES = {
   bot: { name: 'Talk to the machine', text: 'The bot likes one kind of answer, and its label tells you what it was trained on. Court records? Give it proof. Watch for updates: they change what it wants.' },
-  room: { name: 'Read the room', text: 'Watch how the interviewer acts, then pick the reply that suits their mood. Rushed people want it short. Chatty people want a story. Skeptics want proof. Visionaries want the big picture.' },
+  room: { name: 'Read the room', text: 'Watch how the interviewer acts, then pick the reply that suits their mood. Rushed or tired people want it short. Chatty or curious people want a story. Skeptics and worriers want proof. Visionaries and proud founders want the big picture.' },
   star: { name: 'Tell it straight', text: 'Put your story in order: Situation, Task, Action, Result. One card does not belong.' },
   group: { name: 'Group exercise', text: 'Four strangers, one whiteboard. They watch how you treat people, not who wins. Include others, build on ideas, and keep things moving.' },
-  skill: { name: 'Skill check', text: 'Three quick questions about the work itself.' },
+  skill: { name: 'Skill check', text: 'Quick questions about the work itself.' },
 }
-const FACE: Record<string, Face> = { rushed: 'rushed', chatty: 'happy', skeptical: 'skeptical', visionary: 'visionary' }
+const FACE: Record<string, Face> = { rushed: 'rushed', chatty: 'happy', skeptical: 'skeptical', visionary: 'visionary', tired: 'tired', curious: 'surprised', worried: 'sad', proud: 'happy' }
 
 /** Counts down while `running`. Stops when the app is hidden. Calls `onEnd` once. */
 function Timer({ seconds, running, onEnd }: { seconds: number; running: boolean; onEnd: () => void }) {
@@ -52,6 +52,7 @@ export function Interview({ run: s }: { run: RunState }) {
     else setStep('result')
   }
   const timed = !settings.untimed
+  const tough = s.difficulty === 'tough'
   return (
     <main className="minigame corp interview">
       <header><Logo id={iv.company} /><div><h1 tabIndex={-1}>{iv.title}</h1><p>{COMPANY[iv.company].name}</p></div>{step === 'play' && <span className="count">{round + 1}/{game.rounds.length}</span>}</header>
@@ -60,16 +61,17 @@ export function Interview({ run: s }: { run: RunState }) {
           <div className="iv-face">{game.kind === 'bot' ? <BotAvatar size={132} bg="#d5deea" /> : <Avatar suit look={look} size={132} bg="#d5deea" />}<p>{iv.interviewer}</p></div>
           <p className="pitch">"{COMPANY[iv.company].pitch}"</p>
           <h2>{RULES[game.kind].name}</h2><p>{RULES[game.kind].text}</p>
-          {(game.kind === 'star' || game.kind === 'skill') && <p className="fine">{timed ? 'Each round is timed. You can turn timers off in Settings.' : 'Timers are off.'}</p>}
+          {(game.kind === 'room' || game.kind === 'bot') && 'blind' in game.rounds[0] && <p className="fine">{tough ? 'On Tough, nothing tells you what kind of answer each one is.' : 'You have done this before, so the answers are no longer labeled.'}</p>}
+          {(game.kind === 'star' || game.kind === 'skill' || tough) && <p className="fine">{timed ? 'Each round is timed. You can turn timers off in Settings.' : 'Timers are off.'}</p>}
           <p className="stake">{edge.total + E.PLAY_POINTS < edge.need ? `You bring ${edge.total} points and they want ${edge.need}. Even a perfect interview falls short, but a near miss still teaches you something.` : edge.total >= edge.need ? `You bring ${edge.total} points and they want ${edge.need}. Just show up and be yourself.` : `You bring ${edge.total} points and they want ${edge.need}. Earn ${edge.need - edge.total} of ${E.PLAY_POINTS} in the room.`}</p>
           <button className="corp-btn wide" onClick={() => setStep('play')}>Sit down</button>
         </div>
       )}
-      {step === 'play' && game.kind === 'bot' && <Bot key={round} r={game.rounds[round]} onDone={next} />}
-      {step === 'play' && game.kind === 'room' && <Room key={round} r={game.rounds[round]} look={look} who={iv.interviewer} onDone={next} />}
+      {step === 'play' && game.kind === 'bot' && <Bot key={round} r={game.rounds[round]} seconds={timed && tough ? 22 : 0} onDone={next} />}
+      {step === 'play' && game.kind === 'room' && <Room key={round} r={game.rounds[round]} tough={tough} seconds={timed && tough ? 22 : 0} look={look} who={iv.interviewer} onDone={next} />}
       {step === 'play' && game.kind === 'group' && <Group key={round} r={game.rounds[round]} onDone={next} />}
-      {step === 'play' && game.kind === 'star' && <Star key={round} r={game.rounds[round]} timed={timed} onDone={next} />}
-      {step === 'play' && game.kind === 'skill' && <Quiz key={round} r={game.rounds[round]} timed={timed} onDone={next} />}
+      {step === 'play' && game.kind === 'star' && <Star key={round} r={game.rounds[round]} seconds={timed ? (tough ? 32 : 45) : 0} onDone={next} />}
+      {step === 'play' && game.kind === 'skill' && <Quiz key={round} r={game.rounds[round]} seconds={timed ? (tough ? 24 : 35) : 0} onDone={next} />}
       {step === 'result' && (
         <div className="iv-body">
           <h2>How it adds up</h2>
@@ -83,32 +85,36 @@ export function Interview({ run: s }: { run: RunState }) {
   )
 }
 
-function Room({ r, look, who, onDone }: { r: E.RoomRound; look: number; who: string; onDone: (p: number) => void }) {
-  const [pick, setPick] = useState<E.Style | null>(null)
-  const p = pick ? E.scoreReply(r.mood, pick) : 0
+function Room({ r, tough, seconds, look, who, onDone }: { r: E.RoomRound; tough: boolean; seconds: number; look: number; who: string; onDone: (p: number) => void }) {
+  const [pick, setPick] = useState<E.Style | 'late' | null>(null)
+  const over = !!pick
+  const p = pick && pick !== 'late' ? E.scoreReply(r.mood, pick) : 0
   return (
     <div className="iv-body">
-      <div className="iv-face"><Avatar suit look={look} face={pick && p === 1 ? 'happy' : FACE[r.mood]} size={132} bg="#d5deea" /><p>{who.split(',')[0]} {r.tell}.</p></div>
+      {seconds > 0 && <Timer seconds={seconds} running={!over} onEnd={() => setPick((x) => x ?? 'late')} />}
+      <div className="iv-face"><Avatar suit look={look} face={over && p === 1 ? 'happy' : tough && !over ? 'calm' : FACE[r.mood]} size={132} bg="#d5deea" /><p>{who.split(',')[0]} {r.tell}.</p></div>
       <p className="bubble">{r.question}</p>
       <div className="replies">
-        {r.replies.map((x) => <button key={x.style} disabled={!!pick} className={pick ? (E.scoreReply(r.mood, x.style) === 1 ? 'right' : x.style === pick ? (p ? 'okay' : 'wrong') : '') : ''} onClick={() => { const v = E.scoreReply(r.mood, x.style); setPick(x.style); play(v === 1 ? 'good' : v ? 'tap' : 'bad') }}><small>{STYLES[x.style]}</small>{x.text}</button>)}
+        {r.replies.map((x) => <button key={x.style} disabled={over} className={over ? (E.scoreReply(r.mood, x.style) === 1 ? 'right' : x.style === pick ? (p ? 'okay' : 'wrong') : '') : ''} onClick={() => { const v = E.scoreReply(r.mood, x.style); setPick(x.style); play(v === 1 ? 'good' : v ? 'tap' : 'bad') }}>{(!r.blind || over) && <small>{STYLES[x.style]}</small>}{x.text}</button>)}
       </div>
-      {pick && <div className="after" role="status"><p>{p === 1 ? 'Perfect read.' : p ? 'Close enough.' : 'That did not land.'} The mood was {MOODS[r.mood].name.toLowerCase()}.</p><button className="corp-btn" autoFocus onClick={() => onDone(p)}>Next</button></div>}
+      {over && <div className="after" role="status"><p>{pick === 'late' ? 'You ran out of time.' : p === 1 ? 'Perfect read.' : p ? 'Close enough.' : 'That did not land.'} The mood was {MOODS[r.mood].name.toLowerCase()}.</p><button className="corp-btn" autoFocus onClick={() => onDone(p)}>Next</button></div>}
     </div>
   )
 }
-function Bot({ r, onDone }: { r: E.BotRound; onDone: (p: number) => void }) {
-  const [pick, setPick] = useState<E.Style | null>(null)
-  const p = pick ? E.scoreReply(r.mood, pick) : 0
+function Bot({ r, seconds, onDone }: { r: E.BotRound; seconds: number; onDone: (p: number) => void }) {
+  const [pick, setPick] = useState<E.Style | 'late' | null>(null)
+  const over = !!pick
+  const p = pick && pick !== 'late' ? E.scoreReply(r.mood, pick) : 0
   return (
     <div className="iv-body">
+      {seconds > 0 && <Timer seconds={seconds} running={!over} onEnd={() => setPick((x) => x ?? 'late')} />}
       <div className="iv-face"><BotAvatar face={!pick ? 'calm' : p === 1 ? 'happy' : p ? 'calm' : 'skeptical'} size={120} bg="#d5deea" /></div>
       <p className={`bot-label${r.updated ? ' new' : ''}`}><b>{r.updated ? 'Just updated to' : 'Version'} {r.version}</b><span>{r.tell}</span></p>
       <p className="bubble">{r.question}</p>
       <div className="replies">
-        {r.replies.map((x) => <button key={x.style} disabled={!!pick} className={pick ? (E.scoreReply(r.mood, x.style) === 1 ? 'right' : x.style === pick ? (p ? 'okay' : 'wrong') : '') : ''} onClick={() => { const v = E.scoreReply(r.mood, x.style); setPick(x.style); play(v === 1 ? 'good' : v ? 'tap' : 'bad') }}><small>{STYLES[x.style]}</small>{x.text}</button>)}
+        {r.replies.map((x) => <button key={x.style} disabled={over} className={over ? (E.scoreReply(r.mood, x.style) === 1 ? 'right' : x.style === pick ? (p ? 'okay' : 'wrong') : '') : ''} onClick={() => { const v = E.scoreReply(r.mood, x.style); setPick(x.style); play(v === 1 ? 'good' : v ? 'tap' : 'bad') }}>{(!r.blind || over) && <small>{STYLES[x.style]}</small>}{x.text}</button>)}
       </div>
-      {pick && <div className="after" role="status"><p>{p === 1 ? 'Human match: 98%.' : p ? 'Human match: 54%.' : 'Human match: 3%. It thinks you are a lamp.'} This version likes: {STYLES[MOODS[r.mood].best].toLowerCase()}.</p><button className="corp-btn" autoFocus onClick={() => onDone(p)}>Next</button></div>}
+      {over && <div className="after" role="status"><p>{pick === 'late' ? 'Timed out. It sent a survey.' : p === 1 ? 'Human match: 98%.' : p ? 'Human match: 54%.' : 'Human match: 3%. It thinks you are a lamp.'} This version likes: {STYLES[MOODS[r.mood].best].toLowerCase()}.</p><button className="corp-btn" autoFocus onClick={() => onDone(p)}>Next</button></div>}
     </div>
   )
 }
@@ -124,7 +130,7 @@ function Group({ r, onDone }: { r: E.GroupRound; onDone: (p: number) => void }) 
     </div>
   )
 }
-function Star({ r, timed, onDone }: { r: E.StarRound; timed: boolean; onDone: (p: number) => void }) {
+function Star({ r, seconds, onDone }: { r: E.StarRound; seconds: number; onDone: (p: number) => void }) {
   const [order, setOrder] = useState<string[]>([])
   const [over, setOver] = useState(false)
   const keys = ['S', 'T', 'A', 'R']
@@ -132,7 +138,7 @@ function Star({ r, timed, onDone }: { r: E.StarRound; timed: boolean; onDone: (p
   const text = (part: string) => r.cards.find((c) => c.part === part)!.text
   return (
     <div className="iv-body">
-      {timed && <Timer seconds={45} running={!over} onEnd={() => setOver(true)} />}
+      {seconds > 0 && <Timer seconds={seconds} running={!over} onEnd={() => setOver(true)} />}
       <p className="bubble">{r.prompt}</p>
       <ol className="slots">{keys.map((k, i) => <li key={k} className={over ? (order[i] === k ? 'right' : 'wrong') : ''}><b>{STAR_LABELS[k]}</b>{order[i] ? <button disabled={over} onClick={() => setOrder(order.filter((_, j) => j !== i))} aria-label={`Remove: ${text(order[i])}`}>{text(order[i])}</button> : <span>{over ? text(k) : 'Tap a card below'}</span>}</li>)}</ol>
       {!over && <div className="replies">{r.cards.filter((c) => !order.includes(c.part)).map((c) => <button key={c.part} disabled={order.length >= 4} onClick={() => setOrder([...order, c.part])}>{c.text}</button>)}</div>}
@@ -141,12 +147,12 @@ function Star({ r, timed, onDone }: { r: E.StarRound; timed: boolean; onDone: (p
     </div>
   )
 }
-function Quiz({ r, timed, onDone }: { r: E.QuizRound; timed: boolean; onDone: (p: number) => void }) {
+function Quiz({ r, seconds, onDone }: { r: E.QuizRound; seconds: number; onDone: (p: number) => void }) {
   const [pick, setPick] = useState<number | null>(null)
   const over = pick !== null
   return (
     <div className="iv-body">
-      {timed && <Timer seconds={35} running={!over} onEnd={() => setPick((x) => x ?? -1)} />}
+      {seconds > 0 && <Timer seconds={seconds} running={!over} onEnd={() => setPick((x) => x ?? -1)} />}
       <p className="bubble">{r.prompt}</p>
       {r.code && <pre>{r.code}</pre>}
       <div className="replies">{r.options.map((o, i) => <button key={o} disabled={over} className={over ? (i === r.answer ? 'right' : i === pick ? 'wrong' : '') : ''} onClick={() => { setPick(i); play(i === r.answer ? 'good' : 'bad') }}>{o}</button>)}</div>

@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, BREAK, EVENT, FRIEND, FRIENDS, LESSON, MILESTONES, PATHS, SHIFT, STORY_PARTS } from '../content'
+import { ACHIEVEMENTS, BREAK, EVENT, FRIEND, FRIENDS, LESSON, MILESTONES, PATHS, ROUTINES, SHIFT, STORY_PARTS } from '../content'
 import { withDaily } from './daily'
 import { TWIST } from './twists'
 import { DIFFICULTY } from './difficulty'
@@ -34,7 +34,7 @@ export function recordRun(meta: Meta, run: RunState): Meta {
     stories: { ...meta.stories, [run.friend]: Math.max(meta.stories[run.friend] ?? 0, run.story.base + run.story.seen) },
     history: [...meta.history, { run: run.runNo, path: run.path, friend: run.friend, reason: run.end.reason, day: run.day, level: run.career?.level ?? -1, week: run.career?.week ?? 0, xp: run.end.xp, ...(run.daily && { daily: run.daily }), ...(run.twist && { twist: run.twist }), ...(run.ai && { ai: true }) }].slice(-50),
     daily: withDaily(meta, run),
-    recentEvents: [...meta.recentEvents, ...run.seenEvents].slice(-24),
+    recentEvents: [...meta.recentEvents, ...run.seenEvents].slice(-60),
     firstMoveInRun: meta.firstMoveInRun ?? (run.milestones.includes('movedIn') ? run.runNo : null),
   }
 }
@@ -93,7 +93,14 @@ export function migrateRun(raw: unknown): RunState | null {
       delete c.team
     }
   }
-  if (s.v === 2) Object.assign(s, { v: SAVE_VERSION, log: [], shifts: makeShifts(s), drill: null, asked: [], quiet: 0, practice: 0 })
+  if (s.v === 2) Object.assign(s, { v: 3, log: [], shifts: makeShifts(s), drill: null, asked: [], quiet: 0, practice: 0 })
+  if (s.v === 3) {
+    // Version 4 moved events from the morning to the evening, and added more to routines.
+    if (s.phase === 'event') s.phase = 'day'
+    Object.assign(s, { v: SAVE_VERSION, event: null, routineDays: {}, done: {}, room: null })
+  }
+  s.routines.owned = s.routines.owned.filter((id) => ROUTINES[id])
+  s.routines.active = s.routines.active.filter((id) => ROUTINES[id]?.act === s.act)
   s.twist = s.twist && TWIST[s.twist] ? s.twist : null
   s.daily ??= null
   s.ai ??= false
@@ -103,7 +110,7 @@ export function migrateRun(raw: unknown): RunState | null {
   s.shifts = s.shifts.filter((x) => SHIFT[x])
   if (s.event && !EVENT[s.event]) {
     s.event = null
-    if (s.phase === 'event') s.phase = 'day'
+    if (s.phase === 'event') s.phase = 'night'
   }
   return s
 }

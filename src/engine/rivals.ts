@@ -1,6 +1,6 @@
 import { BOT_RIVALS, GOALS, NAMES, RIVAL_STYLES } from '../content'
 import { AI_LAYOFF, AI_PACE } from './ai'
-import { clamp, news, toast } from './helpers'
+import { clamp, mod, news, toast } from './helpers'
 import { int, pick, roll, sample } from './rng'
 import type { Career, Member, RunState, SkillId } from './types'
 import { PATHS } from '../content'
@@ -52,7 +52,7 @@ export function layoffs(s: RunState, c: Career): boolean {
 export function rivalWeek(s: RunState, c: Career) {
   const r = c.rival
   if (!r || r.ally || c.level >= 4) return
-  r.perf = clamp(r.perf + int(s, 8, 15) + c.level * 1.5 + s.heat + (r.bot ? AI_PACE : 0))
+  r.perf = clamp(r.perf + Math.max(2, int(s, 8, 15) + c.level * 1.5 + s.heat + (r.bot ? AI_PACE : 0) + mod(s, 'rivalPace')))
   if (r.perf < 100) {
     if (r.perf >= 75 && !r.warned) {
       r.warned = true
@@ -99,7 +99,7 @@ export function chooseGoal(s: RunState, index: number): boolean {
   c.goal = { id: c.goalChoices[index], due: c.week + QUARTER - 1, done: 0 }
   c.goalChoices = []
   c.reviewDue = false
-  s.phase = s.event ? 'event' : 'day'
+  s.phase = 'day'
   return true
 }
 export function goalProgress(c: Career): { have: number; need: number; met: boolean } | null {

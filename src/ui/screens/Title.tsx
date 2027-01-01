@@ -14,9 +14,10 @@ export function Title({ open }: { open: (v: View) => void }) {
   const time = hour < 6 || hour >= 19 ? 'night' : hour < 10 ? 'morning' : 'day'
   return (
     <main className="title">
+      <h1>The Hunt</h1>
       <div className="title-scene"><Scene place="couch" time={time} theme={themeColors(g)} item="laptop" look={g.settings.look} friend={g.run?.friend ?? 'sam'} friendFace="happy" mood="calm" /><Messages /></div>
+      <p className="title-sub">Job Hunt Tycoon</p>
       <div className="title-panel">
-        <h1>The Hunt</h1>
         <p>No job. No apartment. One couch, thirty days.</p>
         {g.run ? (
           <button className="primary" onClick={() => open('game')}>{g.run.phase === 'ended' ? 'See how it ended' : `Continue${g.run.daily ? ' the daily couch' : ''}: ${at(g.run)}`}</button>
@@ -28,10 +29,10 @@ export function Title({ open }: { open: (v: View) => void }) {
         {g.run?.daily && !g.parked && <button className="waiting" onClick={() => open('new')}>Find another couch</button>}
         {g.meta.runs > 0 && !g.run?.daily && !g.parked && <button className="waiting" onClick={() => open('daily')}>Daily couch<span>{g.meta.daily[E.dateKey(new Date())] ? 'Played today' : 'New today'}</span></button>}
         <div className="title-links">
-          <button onClick={() => open('lessons')}><Icon name="star" /> Life Lessons {g.meta.xp > 0 && <b>{g.meta.xp}</b>}</button>
-          <button onClick={() => open('scrapbook')}><Icon name="book2" /> Scrapbook</button>
-          <button onClick={() => open('decor')}><Icon name="brush" /> Style {balance(g.wallet).total > 0 && <b>{balance(g.wallet).total}</b>}</button>
-          <button className="to-settings" onClick={() => open('settings')}><Icon name="gear" /> Settings</button>
+          <button className="lessons" onClick={() => open('lessons')}><i><Icon name="star" /></i><span>Life Lessons {g.meta.xp > 0 && <b>{g.meta.xp}</b>}</span></button>
+          <button className="scraps" onClick={() => open('scrapbook')}><i><Icon name="book2" /></i><span>Scrapbook</span></button>
+          <button className="style" onClick={() => open('decor')}><i><Icon name="brush" /></i><span>Style {balance(g.wallet).total > 0 && <b>{balance(g.wallet).total}</b>}</span></button>
+          <button className="to-settings" onClick={() => open('settings')}><i><Icon name="gear" /></i><span>Settings</span></button>
         </div>
       </div>
     </main>

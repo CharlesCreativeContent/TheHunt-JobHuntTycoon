@@ -2,6 +2,7 @@ import { COMPANY, MILESTONES, SKILLS } from '../content'
 import { AI_XP } from './ai'
 import * as A2 from './act2'
 import { ACT1_DAYS, addStudy, changeRep, clamp, mainSkill, milestone, mod, toast } from './helpers'
+import { offerBreaks } from './upgrades'
 import { interviewEdge, PLAY_POINTS } from './hiring'
 import { roll } from './rng'
 import type { Application, ChallengeGoal, EndReason, RunState } from './types'
@@ -62,7 +63,7 @@ export function resolveInterview(s: RunState, play: number) {
       if (hop) changeRep(s, s.career!.company, -12)
       if (A2.promote(s, hop ? iv.company : undefined)) return endRun(s, 'executive')
       toast(s, `You are now ${A2.jobTitle(s)}${hop ? ` at ${COMPANY[iv.company].name}` : ''}.`, 'good')
-      return A2.offerBreaks(s, 'day')
+      return offerBreaks(s, 'day')
     }
     s.career!.stress = clamp(s.career!.stress + 8)
     if (hop) s.career!.hopOffer = null

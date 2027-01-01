@@ -9,8 +9,8 @@ export function coach(s: RunState): Tip | null {
     if (s.slots <= 0) return { text: 'That is your whole day used. Head home to start the evening.', target: 'next' }
     if (s.day === 1) {
       if (!fresh.apply && s.listings.length) return { text: 'Your day has three time slots, shown as dots at the bottom. Spend the first one on applications. Open Jobs and tap Quick Apply.', target: 'jobs' }
-      if (s.applyCredit > 0 && s.listings.length) return { text: 'One slot covers a few applications, so send another. Green tags are things your resume already shows.', target: 'jobs' }
-      if (!fresh.gig) return { text: 'Replies take a day or two. Until then, earn money. You need over $3,500 for a deposit, so pick one of today\'s gigs.', target: 'gig' }
+      if (s.applyCredit > 0 && s.listings.length) return { text: 'The next one is free: one slot covers a few applications, so send another. Green tags are things your resume already shows.', target: 'jobs' }
+      if (!fresh.gig) return { text: 'Replies take a day or two. Until then, earn money. You need over $4,500 for a deposit, so pick one of today\'s gigs.', target: 'gig' }
       return { text: 'One more slot. Another gig is safe money, or search the board for new listings.', target: 'gig' }
     }
     if (s.slots === 3) return { text: 'Use every slot for three days in a row, and momentum gives you a boost. An empty evening breaks the streak.' }

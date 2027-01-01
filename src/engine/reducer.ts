@@ -1,8 +1,10 @@
-import { BREAK, EVENT, FRIEND_STORIES, SKILLS } from '../content'
+import { bulletTier, EVENT, FRIEND_STORIES, SKILLS } from '../content'
+import { pickEvent } from './events'
+import { offerBreaks, takeBreak } from './upgrades'
 import { beginDay, COST, finish, nextDay, reduceAct1, spend, studyPoints } from './act1'
 import * as A2 from './act2'
 import { makeDrill } from './drills'
-import { addStudy, applyEffect, clamp, maxEnergy, NIGHT_SLOTS, studyNeed, toast } from './helpers'
+import { addStudy, applyEffect, clamp, maxEnergy, NIGHT_SLOTS, studyNeed, tally, toast } from './helpers'
 import { endRun, progressChallenge } from './outcome'
 import { rand } from './rng'
 import { countGoal } from './rivals'
@@ -25,10 +27,16 @@ function study(s: RunState, skill: SkillId, times: number) {
   if (s.career) {
     s.career.stress = clamp(s.career.stress + 3)
     countGoal(s.career, 'study')
+    tally(s, 'night')
   }
   s.counts.study++
-  toast(s, up ? `Level up! ${SKILLS[skill].name} is now level ${before + up}.` : `${SKILLS[skill].name}: ${(s.study[skill] ?? 0).toFixed(1)} of ${studyNeed(before)} to the next level.`, up ? 'good' : 'plain')
+  toast(s, up ? `Level up! ${SKILLS[skill].name} is now level ${before + up}.${s.act === 1 && bulletTier(before + up) > bulletTier(before) ? ' Your resume lines for it just got stronger.' : ''}` : `${SKILLS[skill].name}: ${(s.study[skill] ?? 0).toFixed(1)} of ${studyNeed(before)} to the next level.`, up ? 'good' : 'plain')
   progressChallenge(s, 'study')
+}
+
+/** A recruiter's offer does not wait overnight. */
+function passOffer(s: RunState) {
+  if (s.challenge?.state === 'offered') s.challenge = null
 }
 
 /** The whole game: takes a state and an action, returns the next state. Never mutates its input. */
@@ -42,12 +50,7 @@ export function reduce(prev: RunState, a: Action): RunState {
   switch (a.type) {
     case 'pickBreak': {
       if (s.phase !== 'break' || !s.breakChoices.includes(a.id)) return prev
-      const b = BREAK[a.id]
-      s.breaks.push(a.id)
-      s.breakChoices = []
-      if (b.now) applyEffect(s, b.now)
-      if (b.mods.energyMax) s.energy = clamp(s.energy + b.mods.energyMax, 0, maxEnergy(s))
-      if (c && b.mods.salary) c.pay = Math.round((c.pay * (1 + b.mods.salary)) / 10) * 10
+      takeBreak(s, a.id)
       // A break after a promotion lands mid-week, when slots may remain.
       if (s.slots > 0 || (c && !s.report.length)) s.phase = 'day'
       else beginDay(s)
@@ -62,7 +65,7 @@ export function reduce(prev: RunState, a: Action): RunState {
       applyEffect(s, out.effect)
       toast(s, out.result, won ? 'plain' : 'bad')
       s.event = null
-      s.phase = 'day'
+      s.phase = 'night'
       if (c && c.stress >= 100) endRun(s, 'burnout')
       else if (c && c.standing <= 0) endRun(s, 'laidoff')
       else if (act1 && s.patience <= 0) endRun(s, 'patience')
@@ -75,19 +78,26 @@ export function reduce(prev: RunState, a: Action): RunState {
     case 'goHome':
       if (!day) return prev
       s.fullDay = s.slots <= 0
-      s.phase = storyReady(s) ? 'story' : 'night'
-      s.slots = act1 ? NIGHT_SLOTS : A2.EVENING_SLOTS
-      s.applyCredit = 0
+      s.slots = act1 ? NIGHT_SLOTS : A2.eveningSlots(s)
+      passOffer(s)
+      // Every evening starts with something: a friend's story when one is due, or else an event.
+      if (storyReady(s)) s.phase = 'story'
+      else {
+        pickEvent(s, s.act)
+        s.phase = s.event ? 'event' : 'night'
+      }
       return s
     case 'sleep': {
       if (!night) return prev
       s.fullDay = s.fullDay && s.slots <= 0
       s.slots = 0
+      passOffer(s)
+      if (a.room && !s.daily) s.room = a.room
       if (act1) nextDay(s)
       else {
         const over = A2.nextWeek(s)
         if (over) endRun(s, over)
-        else beginDay(s)
+        else offerBreaks(s, 'morning', false)
       }
       return s
     }
@@ -122,10 +132,12 @@ export function reduce(prev: RunState, a: Action): RunState {
       if (!night || !spend(s, 0)) return finish(prev, s)
       if (c) {
         c.stress = clamp(c.stress - 17)
+        tally(s, 'unwind')
         toast(s, 'You closed the laptop and nothing exploded. Stress -17.', 'good')
       } else {
         s.energy = clamp(s.energy + COST.rest, 0, maxEnergy(s))
         s.morale = clamp(s.morale + 7)
+        tally(s, 'rest')
         toast(s, 'An old movie and a borrowed blanket. Better.', 'good')
       }
       return s

@@ -1,5 +1,5 @@
 // Players made of code. They use only actions a person has, and back the balance script and tests.
-import { BULLETS, LESSONS, PATHS, pathSkills, SHIFT } from '../src/content'
+import { BULLETS, LESSONS, PATHS, pathSkills, ROUTINES, SHIFT } from '../src/content'
 import * as E from '../src/engine'
 import { rand, pick } from '../src/engine/rng'
 import type { Action, Meta, PathId, RunState } from '../src/engine'
@@ -24,13 +24,29 @@ export function bestResume(s: RunState, stretch: boolean): { bullets: RunState['
   return { bullets, tone: 'plain' }
 }
 
+const HABITS = ['templates', 'alerts', 'referrals', 'flashcards', 'mock', 'followups', 'chorechart', 'bedtime', 'sidegig', 'mealprep', 'focusblock', 'lunchwalk', 'winsemail', 'nightclass', 'nomeetings', 'radar', 'standup']
+/** Once there is a job, habits that earn money take over from ones that find work. */
+const EARNING = ['sidegig', 'regulars', 'mealprep', 'bedtime', 'chorechart']
+function habit(s: RunState): Action | undefined {
+  const want = s.job && !s.career ? EARNING : HABITS
+  const ready = (x: string) => E.routineUnlocked(s, x) && s.cash >= ROUTINES[x].cost
+  if (s.routines.active.length < E.routineSlots(s)) {
+    const on = want.find((x) => s.routines.owned.includes(x) && !s.routines.active.includes(x))
+    if (on) return { type: 'toggleRoutine', id: on }
+    const id = want.find((x) => !s.routines.owned.includes(x) && ready(x))
+    return id ? { type: 'installRoutine', id } : undefined
+  }
+  const off = s.routines.active.find((x) => !want.includes(x))
+  return off && want.some((x) => s.routines.owned.includes(x) || ready(x)) && want !== HABITS ? { type: 'toggleRoutine', id: off } : undefined
+}
+
 export function decide(s: RunState, st: Style, r: R): Action {
   const c = s.career
   const main = PATHS[s.path].skills
   const savvy = rand(r) < st.savvy
   switch (s.phase) {
     case 'break': {
-      const want = ['cart', 'podcast', 'planner', 'blazer', 'tutor', 'shoes', 'refund', 'algorithm', 'plant', 'visible', 'flow']
+      const want = ['cart', 'podcast', 'planner', 'blazer', 'tutor', 'shoes', 'refund', 'algorithm', 'lateshift', 'sponsor', 'plant', 'visible', 'flow', ...(s.job ? ['d-coat', 'd-lease', 'd-tips'] : ['d-posture', 'd-click', 'd-index', 'd-chat', 'd-typo', 'd-tip', 'd-wifi', 'd-wave']), 'w-praise', 'w-nap', 'w-early', 'w-keys', 'w-chair']
       const good = want.find((w) => s.breakChoices.includes(w))
       return { type: 'pickBreak', id: savvy && good ? good : pick(r, s.breakChoices) }
     }
@@ -112,6 +128,8 @@ export function decide(s: RunState, st: Style, r: R): Action {
   if (c) {
     const need = E.PROMOTION[c.level]
     if (!need) return { type: 'sleep' }
+    const auto = habit(s)
+    if (auto) return auto
     if (c.stress > (s.slots === 2 ? 30 : 62)) return { type: 'rest' }
     const k = [...main].sort((a, b) => s.skills[b] - s.skills[a])[0]
     if (s.skills[k] < need.skill) return { type: 'study', skill: k }
@@ -123,8 +141,8 @@ export function decide(s: RunState, st: Style, r: R): Action {
   if (s.energy < (savvy ? 45 : 25) || s.morale < 30) return { type: 'rest' }
   const ahead = s.apps.find((a) => a.status === 'interview' && !a.prep)
   if (ahead && !s.job && s.energy >= 20 && rand(r) < st.savvy) return { type: 'prep', listing: ahead.listing.id }
-  const auto = (['alerts', 'templates', 'sidegig', 'referrals'] as const).find((x) => !s.routines.owned.includes(x) && E.routineUnlocked(s, x) && s.routines.active.length < E.routineSlots(s) && s.cash >= 40)
-  if (auto) return { type: 'installRoutine', id: auto }
+  const auto = habit(s)
+  if (auto) return auto
   if (s.bullets.length < 4) return { type: 'saveResume', ...bestResume(s, st.savvy < 0.7 && rand(r) < 0.25) }
   const warm = s.contacts.find((x) => x.usedDay < s.day - 1)
   if (warm && !s.job && rand(r) < 0.35) return { type: 'message', contact: warm.id }
@@ -188,7 +206,7 @@ export function randomAction(s: RunState, r: R): Action {
     { type: 'negotiate', move: pick(r, ['quiet', 'evidence', 'ask10', 'ask20', 'ask30', 'done'] as const) }, { type: 'finishStory', choice: Math.floor(rand(r) * 2) }, { type: 'rival', move: pick(r, ['befriend', 'compete'] as const) }, { type: 'chooseGoal', index: Math.floor(rand(r) * 3) },
     { type: 'network' }, { type: 'chat', guest: g, topic: s.networking?.guests[g].topics[Math.floor(rand(r) * 3)] ?? 'music' }, { type: 'leaveNetworking' },
     { type: 'study', skill, deep: rand(r) < 0.5 }, { type: 'saveResume', ...bestResume(s, rand(r) < 0.5) }, { type: 'message', contact: s.contacts[0]?.id ?? 0 }, { type: 'chores' }, { type: 'rest' },
-    { type: 'installRoutine', id: pick(r, ['alerts', 'templates', 'autoapply', 'referrals', 'sidegig'] as const) }, { type: 'toggleRoutine', id: pick(r, ['alerts', 'templates'] as const) },
+    { type: 'installRoutine', id: pick(r, Object.keys(ROUTINES)) }, { type: 'toggleRoutine', id: pick(r, Object.keys(ROUTINES)) },
     { type: 'answerChallenge', accept: rand(r) < 0.7 }, { type: 'pickProject', index: 0 }, { type: 'work' }, { type: 'politics' }, { type: 'mentor' }, { type: 'toggleDelegate' },
     { type: 'promotion' }, { type: 'recruiterCall' }, { type: 'takeHop' }, { type: 'upgradeHome' },
   ])
