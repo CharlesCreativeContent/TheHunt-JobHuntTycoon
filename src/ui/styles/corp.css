@@ -13,7 +13,7 @@
 .applist { background: #fff; border: 1px solid var(--line); border-radius: 4px; } .applist li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; } .applist li + li { border-top: 1px solid var(--line); } .applist small { display: block; color: var(--soft); font-size: .84rem; } .applist em { font-style: normal; font-weight: 650; font-size: .84rem; white-space: nowrap; color: var(--soft); } .applist .rejected { color: #b02a3b; } .applist .hired { color: #17855a; }
 
 /* Mini-games */
-.minigame { min-height: 100dvh; padding: calc(16px + var(--top)) 18px calc(24px + var(--bottom)); display: grid; align-content: start; gap: 18px; } .minigame > * { width: min(100%, 560px); margin-inline: auto; }
+.minigame { min-height: var(--tall); padding: calc(16px + var(--top)) 18px calc(24px + var(--bottom)); display: grid; align-content: start; gap: 18px; } .minigame > * { width: min(100%, 560px); margin-inline: auto; }
 .interview header { display: flex; align-items: center; gap: 12px; } .interview header div { flex: 1; } .interview h1 { font-size: 1.2rem; } .interview header p { color: var(--soft); } .count { font-weight: 700; }
 .iv-body { display: grid; gap: 14px; } .iv-face { display: grid; justify-items: center; gap: 8px; text-align: center; } .iv-face .avatar { border-radius: 4px; } .iv-face p { font-weight: 600; max-width: 34ch; } .pitch { text-align: center; color: var(--soft); }
 .bubble { background: #1b2433; color: #fff; padding: 14px 18px; font-size: 1.15rem; font-weight: 650; border-radius: 4px; }

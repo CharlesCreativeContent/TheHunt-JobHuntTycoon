@@ -1,5 +1,5 @@
 /* Game */
-.game { background: var(--bg); color: var(--ink); height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; transition: background .6s; }
+.game { background: var(--bg); color: var(--ink); height: var(--tall); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; transition: background .6s; }
 .stage { position: relative; height: clamp(150px, 29dvh, 270px); overflow: hidden; }
 .hud { position: absolute; inset: 0 0 auto; padding: calc(8px + var(--top)) 10px 8px; display: flex; align-items: center; gap: 6px; }
 .hud > * { background: #1d2b3ae6; color: #fff; border-radius: 14px; min-height: 44px; display: flex; align-items: center; }

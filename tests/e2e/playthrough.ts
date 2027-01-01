@@ -641,6 +641,35 @@ async function newGamePlus() {
   await f.ctx.close()
 }
 
+/** The free Netlify plan puts a badge over the bottom right corner. No button may end up under it. */
+async function hostBadge() {
+  for (const size of [PHONE, { width: 320, height: 568 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
+    const { page, click, shot, ctx } = await open(size, { run: base() })
+    const check = async (name: string) => {
+      await page.evaluate(() => {
+        if (document.getElementById('nl-badge-frame')) return
+        const f = Object.assign(document.createElement('iframe'), { id: 'nl-badge-frame', width: '201', height: '64' })
+        f.style.cssText = 'position:fixed;bottom:0;right:0;border:0;z-index:2147483645'
+        document.body.append(f)
+      })
+      await shot(`badge-${name}`)
+      const covered = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => {
+        b.scrollIntoView({ block: 'nearest' })
+        const r = b.getBoundingClientRect()
+        return [[r.left + 4, r.top + 4], [r.right - 4, r.bottom - 4]].some(([x, y]) => document.elementFromPoint(x, y)?.id === 'nl-badge-frame')
+      }).map((b) => b.textContent))
+      assert.deepEqual(covered, [], `the badge covers buttons on ${name} at ${size.width}px`)
+    }
+    await check('title')
+    await click(/Continue/)
+    for (const t of [/^Jobs/, /^People/, /^You$/]) { await click(t); await check(String(t).replace(/\W/g, '').toLowerCase()) }
+    await page.reload()
+    await click('Settings')
+    await check('settings')
+    await ctx.close()
+  }
+}
+
 async function otherSizes() {
   for (const size of [{ width: 320, height: 568 }, { width: 430, height: 932 }, { width: 768, height: 1024 }, { width: 844, height: 390 }, { width: 1280, height: 800 }]) {
     const wallet = { v: 1, owned: [], entries: [{ id: 'a', earned: 15, purchased: 0, reason: '', at: 0 }] }
@@ -670,7 +699,7 @@ async function otherSizes() {
   }
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus }
+const SCENARIOS: Record<string, () => Promise<void>> = { firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, hostBadge, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus }
 // Name some scenarios to run only those: npm run e2e -- climb firstRun
 const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
 const results = await Promise.allSettled(chosen.map((k) => SCENARIOS[k]()))

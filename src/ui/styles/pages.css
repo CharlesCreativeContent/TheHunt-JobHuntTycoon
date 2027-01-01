@@ -1,5 +1,5 @@
 /* Title and story */
-.title, .story { min-height: 100dvh; display: grid; grid-template-rows: minmax(260px, 1fr) auto; background: #1d2b3a; color: #f4f7f6; }
+.title, .story { min-height: var(--tall); display: grid; grid-template-rows: minmax(260px, 1fr) auto; background: #1d2b3a; color: #f4f7f6; }
 .title-scene, .story-scene { min-height: 0; position: relative; overflow: hidden; }
 .title-scene .scene, .story-scene .scene { position: absolute; inset: 0; }
 .title-panel, .story-text { padding: 24px 24px calc(28px + var(--bottom)); width: min(100%, 560px); margin-inline: auto; display: grid; gap: 14px; }
@@ -15,7 +15,7 @@
 .earned .total, .tally .total { font-weight: 750; font-size: 1.1rem; }
 
 /* Full pages */
-.page { min-height: 100dvh; background: var(--bg); padding: calc(10px + var(--top)) 16px calc(28px + var(--bottom)); }
+.page { min-height: var(--tall); background: var(--bg); padding: calc(10px + var(--top)) 16px calc(28px + var(--bottom)); }
 .page-head { display: flex; align-items: center; gap: 6px; max-width: 920px; margin: 0 auto 10px; } .page-head h1 { font-size: 1.6rem; flex: 1; }
 .page-body { max-width: 920px; margin-inline: auto; display: grid; gap: 20px; }
 .purse { display: flex; align-items: center; gap: 6px; font-weight: 700; background: var(--card); padding: 8px 12px; border-radius: 14px; }
