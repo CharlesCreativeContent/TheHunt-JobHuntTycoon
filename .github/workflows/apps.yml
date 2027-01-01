@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency:
   group: apps-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false # A phone test takes minutes, so a new push waits for it
 jobs:
   android:
     runs-on: ubuntu-24.04
@@ -30,8 +30,14 @@ jobs:
           sdk=$ANDROID_HOME/cmdline-tools/latest/bin
           $sdk/sdkmanager emulator platform-tools "system-images;android-36;google_apis;x86_64" < /dev/null > /dev/null
           echo no | $sdk/avdmanager create avd -n phone -k "system-images;android-36;google_apis;x86_64" -d pixel_7
-          nohup $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
-          timeout 300 $ANDROID_HOME/platform-tools/adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          df -h / | tail -1
+          nohup $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          for _ in $(seq 120); do
+            if [ "$($ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed 2>/dev/null)" = 1 ]; then echo "started after $SECONDS seconds"; exit 0; fi
+            kill -0 $! 2>/dev/null || { echo "the emulator stopped"; break; }
+            sleep 5
+          done
+          tail -60 emulator.log; $ANDROID_HOME/platform-tools/adb devices -l; exit 1
       - run: $ANDROID_HOME/platform-tools/adb install android/app/build/outputs/apk/debug/app-debug.apk
       - run: npx tsx tests/native/android.ts
       - if: always()

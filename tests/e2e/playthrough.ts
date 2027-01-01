@@ -706,11 +706,19 @@ const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || p
 const results: PromiseSettledResult<void>[] = []
 const queue = chosen.map((k, i) => [k, i] as const)
 await Promise.all(Array.from({ length: 4 }, async () => {
-  for (let next = queue.shift(); next; next = queue.shift()) [results[next[1]]] = await Promise.allSettled([SCENARIOS[next[0]]()])
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const [name, i] = next
+    const began = Date.now()
+    let timer: NodeJS.Timeout
+    const limit = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('still running after 3 minutes')), 180_000) })
+    ;[results[i]] = await Promise.allSettled([Promise.race([SCENARIOS[name](), limit])])
+    clearTimeout(timer!)
+    console.log(`${results[i].status === 'fulfilled' ? 'ok  ' : 'FAIL'} ${name} ${Math.round((Date.now() - began) / 1000)} s`)
+  }
 }))
 await browser.close()
 server.httpServer.close()
-results.forEach((r, i) => console.log(r.status === 'fulfilled' ? 'ok  ' : 'FAIL', chosen[i], r.status === 'rejected' ? r.reason : ''))
+results.forEach((r, i) => { if (r.status === 'rejected') console.log('FAIL', chosen[i], r.reason) })
 if (frames.length) console.log('     time per frame:', frames.join(', '))
 for (const p of new Set(problems)) console.log('PROBLEM', p)
 process.exit(problems.length || results.some((r) => r.status === 'rejected') ? 1 : 0)
