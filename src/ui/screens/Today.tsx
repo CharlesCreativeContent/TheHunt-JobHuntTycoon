@@ -63,7 +63,7 @@ export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume'
       {day ? (
         <div className="actions">
           {interview && <ActionCard hot icon="chat" title="Go to your interview" text={`${interview.listing.title}, ${interview.round === 1 ? 'first round' : 'final round'}`} cost="1 slot, 10 energy" dim={out} onClick={() => go('jobs')} />}
-          <ActionCard icon="search" title={s.job ? 'Look for a better job' : 'Search the board'} text={s.job ? 'You can switch any time' : 'Find new listings'} cost={`1 slot, ${E.COST.browse} energy`} dim={out} onClick={() => dispatch({ type: 'browse' })} />
+          <ActionCard icon="search" title={s.job ? 'Look for a better job' : 'Search the board'} text={s.job ? 'You can switch any time' : 'Find new listings'} cost={E.freeSearch(s) ? 'Free' : `1 slot, ${E.COST.browse} energy`} dim={out && !E.freeSearch(s)} onClick={() => dispatch({ type: 'browse' })} />
           {!!looking && <ActionCard icon="send" title="Apply to jobs" text={s.applyCredit ? `${s.applyCredit} free application${s.applyCredit > 1 ? 's' : ''} left` : `${s.listings.length} listing${s.listings.length === 1 ? '' : 's'}, ${E.applyBatch(s)} per slot`} cost={s.applyCredit ? 'Free' : `1 slot, ${E.COST.apply} energy`} dim={!s.applyCredit && out} onClick={() => go('jobs')} />}
           {wait === 0 ? <ActionCard icon="people" title="Networking event" text="Today only. Meet four people." cost={`1 slot, ${E.COST.network} energy, $${E.COST.networkCash}`} dim={out} onClick={() => dispatch({ type: 'network' })} />
             : <ActionCard icon="people" title="Networking event" text={wait > 0 ? `Next one in ${wait} day${wait > 1 ? 's' : ''}` : 'Date to be announced'} dim onClick={() => {}} />}

@@ -3,9 +3,10 @@
 .title-scene, .story-scene { min-height: 0; position: relative; overflow: hidden; }
 .title-scene .scene, .story-scene .scene { position: absolute; inset: 0; }
 .title-panel, .story-text { padding: 24px 24px calc(28px + var(--bottom)); width: min(100%, 560px); margin-inline: auto; display: grid; gap: 14px; }
-.title { grid-template-rows: auto minmax(220px, 1fr) auto auto; }
-.title h1 { font-size: clamp(3rem, 17vw, 5.2rem); letter-spacing: -.03em; line-height: .9; color: #ffd166; font-weight: 850; text-align: center; padding: calc(16px + var(--top)) 16px 12px; }
-.title-sub { text-align: center; background: #ffd166; color: #2b1a05; font: 800 clamp(1.25rem, 6.4vw, 1.9rem)/1.1 var(--display); letter-spacing: .01em; padding: 10px 16px; }
+.title { grid-template-rows: auto minmax(220px, 1fr) auto; }
+.title header { text-align: center; padding: calc(16px + var(--top)) 16px 14px; }
+.title h1 { font-size: clamp(3rem, 17vw, 5.2rem); letter-spacing: -.03em; line-height: .9; color: #ffd166; font-weight: 850; }
+.title-sub { color: #fff; font: 800 clamp(1.25rem, 6.9vw, 2.1rem)/1.1 var(--display); letter-spacing: .01em; margin-top: 8px; }
 .title-panel p { font-size: 1.1rem; text-align: center; }
 .title-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .title-links button { --chip: #7ee0c9; min-height: 58px; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; border-radius: 18px; background: #2b3e50; color: #fff; font: 700 clamp(.9rem, 4.1vw, 1.05rem)/1.15 var(--display); box-shadow: 0 4px 0 #121c27; transition: transform .12s, box-shadow .12s; }

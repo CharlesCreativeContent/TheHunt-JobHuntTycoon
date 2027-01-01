@@ -64,11 +64,12 @@ export function Jobs({ run: s }: { run: RunState }) {
         )
       })}
       <h2>Open roles <small>{s.applyCredit ? `${s.applyCredit} free left` : `${batch} per slot`}</small></h2>
-      {s.phase === 'day' && <p className="fine">{s.applyCredit ? `Your next ${s.applyCredit === 1 ? 'application is' : `${s.applyCredit} applications are`} free. They keep until you use them.` : `The next application costs 1 slot, and the ${batch === 2 ? 'one' : batch - 1} after it ${batch === 2 ? 'is' : 'are'} free.`}</p>}
+      {s.phase === 'day' && <p className="fine">{s.applyCredit ? `Your next ${s.applyCredit === 1 ? 'application is' : `${s.applyCredit} applications are`} free, today only.${E.freeSearch(s) ? ' Need more listings? Searching is free too.' : ''}` : `The next application costs 1 slot, and the ${batch === 2 ? 'one' : batch - 1} after it ${batch === 2 ? 'is' : 'are'} free.`}</p>}
       {s.ai && <button className="corp-btn ghost wide drafting" aria-pressed={s.drafting} aria-disabled={s.applyCredit > 0} onClick={() => dispatch({ type: 'toggleDrafting' })}><b>AI writing: {s.drafting ? 'on' : 'off'}</b><small>{s.applyCredit ? 'Finish this batch first' : `${E.DRAFT.batch} more per slot. Reply chance ${E.DRAFT.reply * 100}%, interviews ${E.DRAFT.interview}`}</small></button>}
-      {s.phase === 'day' && open > 1 && <button className="corp-btn wide" aria-disabled={!s.applyCredit && s.slots <= 0} onClick={() => dispatch({ type: 'applyBest' })}>Send the best {Math.min(open, s.applyCredit || batch)} {s.applyCredit ? '(free)' : open < batch ? `(1 slot, keeps ${batch - open} free)` : '(1 slot)'}</button>}
+      {s.phase === 'day' && open > 0 && E.freeSearch(s) && <button className="corp-btn ghost wide" onClick={() => dispatch({ type: 'browse' })}>Find more listings (free)</button>}
+      {s.phase === 'day' && open > 1 && <button className="corp-btn wide" aria-disabled={!s.applyCredit && s.slots <= 0} onClick={() => dispatch({ type: 'applyBest' })}>Send the best {Math.min(open, s.applyCredit || batch)} {s.applyCredit ? '(free)' : open < batch ? `(1 slot, then ${batch - open} more free)` : '(1 slot)'}</button>}
       {sorted.length ? sorted.map(({ l }) => <ListingCard key={l.id} s={s} l={l} />) : (
-        <div className="empty"><p>No listings left. 4,000 people got here first.</p>{s.phase === 'day' && <button className="corp-btn" onClick={() => dispatch({ type: 'browse' })}>Search again (1 slot)</button>}</div>
+        <div className="empty"><p>No listings left. 4,000 people got here first.</p>{s.phase === 'day' && <button className="corp-btn" onClick={() => dispatch({ type: 'browse' })}>Search again ({E.freeSearch(s) ? 'free' : '1 slot'})</button>}</div>
       )}
       {waiting.length > 0 && <><h2>Your applications</h2><AppList apps={waiting} /></>}
       {over.length > 0 && <><h2>Closed <small>{over.length}</small></h2><AppList apps={over.slice(0, 12)} /></>}

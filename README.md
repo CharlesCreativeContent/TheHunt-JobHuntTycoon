@@ -50,7 +50,7 @@ Reaching executive opens the AI job market. It is a flag on the run (`ai`), chos
 - **Bot interviews:** the first round. A label hints at the style the bot likes, and one update changes it.
 - **At work:** AI rivals, riskier layoffs, and standing that fades faster.
 
-Bots play it with `playPlus` in `tests/bots.ts`, from the save of someone who has just won. Experts find a home on 30 to 38% of first tries, against 48 to 68% for a classic run from the same save. Typical players manage about 3%, against about 20%. Everyone wins within 12 tries.
+Bots play it with `playPlus` in `tests/bots.ts`, from the save of someone who has just won. Experts find a home on 22 to 36% of first tries, against 50 to 62% for a classic run from the same save. Typical players manage about 3%, against about 20%. Everyone wins within 12 tries.
 
 ### Daily couch and twists
 

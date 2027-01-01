@@ -554,20 +554,27 @@ describe('the second round of player requests', () => {
     s.career!.members = [{ name: 'Ana Ruiz', skill: 'code', look: 1 }, { name: 'Bo Lind', skill: 'data', look: 2 }] as never
     return s
   }
-  test('one slot sends a whole batch, and unused applications are still free the next day', () => {
+  test('free applications last all day, survive a search, and are gone the next morning', () => {
     let s = atDay()
-    s.listings = Array.from({ length: 6 }, () => E.makeListing(s))
-    s.breaks = ['d-none']
-    const batch = E.applyBatch(s)
+    s.breaks = ['blazer', 'blazer']
+    const more = (n: number) => Array.from({ length: n }, () => E.makeListing(s))
+    s.applyCredit = 4
+    s.listings = more(2)
+    s.slots = 0
+    for (let i = 0; i < 2; i++) s = E.reduce(s, { type: 'apply', listing: s.listings[0].id })
+    expect([s.slots, s.applyCredit, s.listings.length]).toEqual([0, 2, 0])
+    // Out of listings with two free ones left: searching costs no slot, and neither do they.
+    s = E.reduce(s, { type: 'browse' })
+    expect(s.listings.length).toBeGreaterThanOrEqual(3)
+    expect([s.slots, s.applyCredit]).toEqual([0, 2])
+    // With enough listings, a search costs a slot again, and the free ones stay.
+    expect(E.reduce(s, { type: 'browse' }).listings).toHaveLength(s.listings.length)
+    const paid = E.reduce({ ...s, slots: 1 }, { type: 'browse' })
+    expect([paid.slots, paid.applyCredit]).toEqual([0, 2])
     s = E.reduce(s, { type: 'apply', listing: s.listings[0].id })
-    expect([s.slots, s.applyCredit]).toEqual([2, batch - 1])
+    expect([s.slots, s.applyCredit]).toEqual([0, 1])
     s = run({ type: 'goHome' }, { type: 'choose', index: 0 }, { type: 'sleep' })(s)
-    expect(s.applyCredit).toBe(batch - 1)
-    s = { ...s, phase: 'day', slots: 3, breakChoices: [], event: null, listings: Array.from({ length: 6 }, () => E.makeListing(s)) }
-    for (let i = 0; i < batch - 1; i++) s = E.reduce(s, { type: 'apply', listing: s.listings[0].id })
-    expect([s.slots, s.applyCredit]).toEqual([3, 0])
-    s = E.reduce(s, { type: 'apply', listing: s.listings[0].id })
-    expect(s.slots).toBe(2)
+    expect([s.day, s.applyCredit]).toEqual([2, 0])
   })
   test('routines change only at night, in both acts', () => {
     for (const [s, id] of [[atDay(), 'alerts'], [working(), 'focusblock']] as const) {

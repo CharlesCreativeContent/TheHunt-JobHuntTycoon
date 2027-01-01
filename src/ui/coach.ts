@@ -6,10 +6,11 @@ export function coach(s: RunState): Tip | null {
   if (s.act !== 1 || s.runNo > 1 || s.day > 2) return null
   const fresh = s.counts
   if (s.phase === 'day') {
-    if (s.slots <= 0) return { text: 'That is your whole day used. Head home to start the evening.', target: 'next' }
+    if (s.slots <= 0 && !s.applyCredit) return { text: 'That is your whole day used. Head home to start the evening.', target: 'next' }
     if (s.day === 1) {
       if (!fresh.apply && s.listings.length) return { text: 'Your day has three time slots, shown as dots at the bottom. Spend the first one on applications. Open Jobs and tap Quick Apply.', target: 'jobs' }
       if (s.applyCredit > 0 && s.listings.length) return { text: 'The next one is free: one slot covers a few applications, so send another. Green tags are things your resume already shows.', target: 'jobs' }
+      if (s.slots <= 0) return { text: 'You still have free applications, for today only. Searching for more listings is free too.', target: 'jobs' }
       if (!fresh.gig) return { text: 'Replies take a day or two. Until then, earn money. You need over $4,500 for a deposit, so pick one of today\'s gigs.', target: 'gig' }
       return { text: 'One more slot. Another gig is safe money, or search the board for new listings.', target: 'gig' }
     }

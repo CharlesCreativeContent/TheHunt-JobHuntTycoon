@@ -14,7 +14,7 @@ export const UPGRADES: LuckyBreak[] = [
   once('d-sleep', 'You slept through the night', 'Energy +16, right now', { energy: 16 }, 1),
   once('d-note', 'A note on the fridge: "proud of you"', 'Morale +10 and patience +3, right now', { morale: 10, patience: 3 }, 1),
   once('d-dishes', 'You woke up early and did the dishes', 'Patience +8, right now', { patience: 8 }, 1),
-  once('d-wifi', 'The good Wi-Fi spot', '2 free applications, right now', { apply: 2 }, 1),
+  once('d-wifi', 'The good Wi-Fi spot', '2 free applications, for today only', { apply: 2 }, 1),
   once('d-tip', 'Somebody sends you a listing', 'One new listing with a referral', { referral: 1 }, 1),
   once('d-click', 'It finally clicks', 'Your main skill improves by 1 study session', { study: ['main', 1] }, 1),
   once('d-chat', 'A good talk with the neighbor', 'People improves by 1 study session', { study: ['talk', 1] }, 1),

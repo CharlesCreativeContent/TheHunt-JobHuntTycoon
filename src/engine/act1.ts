@@ -31,6 +31,8 @@ export function beginDay(s: RunState, force = false) {
 }
 
 export function nextDay(s: RunState) {
+  // Free applications are for one day only.
+  s.applyCredit = 0
   s.report = []
   s.quiet = 0
   if (s.job && s.day >= s.job.startDay) {
@@ -133,6 +135,9 @@ export function spend(s: RunState, energy: number, cash = 0): boolean {
   return true
 }
 
+/** True when there are more free applications than jobs to send them to. Searching is then free too. */
+export const freeSearch = (s: RunState) => s.applyCredit > s.listings.length
+
 export const COST = { browse: 5, apply: 8, network: 12, view: 8, interview: 10, study: 9, resume: 4, message: 3, chores: 9, routine: 6, networkCash: 8, rest: 24, prep: 5, deep: 5 }
 export const studyPoints = (s: RunState) => (1 + mod(s, 'study')) * (s.morale >= 70 ? 1.15 : s.morale < 30 ? 0.8 : 1) * (s.act === 2 ? 1.7 : 1)
 
@@ -146,7 +151,9 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
   const act1 = s.act === 1
   switch (a.type) {
     case 'browse': {
-      if (!day || !act1 || !spend(s, COST.browse)) return finish(prev, s)
+      if (!day || !act1) return prev
+      // A search that keeps a batch going belongs to the slot already paid for it.
+      if (!freeSearch(s) && !spend(s, COST.browse)) return finish(prev, s)
       const n = 3 + mod(s, 'boardSize')
       for (let i = 0; i < n; i++) s.listings.push(makeListing(s))
       s.listings = s.listings.slice(-12)

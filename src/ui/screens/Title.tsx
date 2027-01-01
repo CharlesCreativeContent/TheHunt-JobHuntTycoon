@@ -14,11 +14,10 @@ export function Title({ open }: { open: (v: View) => void }) {
   const time = hour < 6 || hour >= 19 ? 'night' : hour < 10 ? 'morning' : 'day'
   return (
     <main className="title">
-      <h1>The Hunt</h1>
+      <header><h1>The Hunt</h1><p className="title-sub">Job Hunt Tycoon</p></header>
       <div className="title-scene"><Scene place="couch" time={time} theme={themeColors(g)} item="laptop" look={g.settings.look} friend={g.run?.friend ?? 'sam'} friendFace="happy" mood="calm" /><Messages /></div>
-      <p className="title-sub">Job Hunt Tycoon</p>
       <div className="title-panel">
-        <p>No job. No apartment. One couch, thirty days.</p>
+        <p>No job. No apartment.<br />One couch, One Job please!</p>
         {g.run ? (
           <button className="primary" onClick={() => open('game')}>{g.run.phase === 'ended' ? 'See how it ended' : `Continue${g.run.daily ? ' the daily couch' : ''}: ${at(g.run)}`}</button>
         ) : (

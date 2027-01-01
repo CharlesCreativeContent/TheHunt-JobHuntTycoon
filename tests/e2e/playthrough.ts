@@ -73,7 +73,7 @@ async function firstRun() {
   const { page, click, shot, save, ctx, evening } = await open(PHONE)
   await shot('title')
   const [name, scene, under, scraps, settings] = await Promise.all(['.title h1', '.title-scene', '.title-sub', '.scraps span', '.to-settings span'].map((q) => page.locator(q).boundingBox()))
-  assert.ok(name!.y + name!.height <= scene!.y + 1 && under!.y >= scene!.y + scene!.height - 1, 'the name sits above the picture, and the rest under it')
+  assert.ok(name!.y + name!.height <= scene!.y + 1 && under!.y >= name!.y + name!.height - 1 && under!.y + under!.height <= scene!.y + 1, 'the whole name sits above the picture')
   for (const b of [scraps!, settings!]) assert.ok(b.x > PHONE.width / 2)
   await click('Start the hunt')
   await shot('story')
@@ -768,6 +768,18 @@ async function requests() {
   })
   assert.ok(moved[0] > 0 && moved[1] < 1.5, `eyes move ${moved[1]}px in a blink (${moved[0]} found)`)
   await b.ctx.close()
+  // Free applications left over and nothing to send them to: searching is free, even with no slots.
+  const f = base()
+  Object.assign(f, { slots: 0, applyCredit: 3, listings: f.listings.slice(0, 1) })
+  const d = await open(PHONE, { run: f })
+  await d.click(/Continue/)
+  await d.click(/^Jobs/)
+  await d.shot('free-search')
+  await d.click('Find more listings (free)')
+  await d.click('Quick Apply')
+  const after = await d.save('run')
+  assert.deepEqual([after.slots, after.applyCredit, after.apps.length], [0, 2, 1])
+  await d.ctx.close()
   // A team, and what its morale does.
   for (const teamMorale of [25, 85]) {
     const m = base()
