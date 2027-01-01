@@ -111,3 +111,4 @@ button, summary, label { scroll-margin: 14px; }
 /* No holes in the grid of actions */
 .actions:has(> :nth-child(4):last-child) { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8.2rem, 40%)), 1fr)); }
 @media (max-width: 560px) { .actions > :last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 0; } }
+.sticky:disabled { position: static; } .dock nav button { font-size: min(.75rem, 3.7vw); }
