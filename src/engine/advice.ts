@@ -37,6 +37,7 @@ export function advice(s: RunState): string {
   if (offer && s.job && offer.listing.pay > s.job.listing.pay) return `${COMPANY[offer.listing.company].name} pays $${offer.listing.pay - s.job.listing.pay} a day more than your first job. Switch in Jobs, and you start tomorrow.`
   const interview = s.apps.find((a) => interviewOpen(s, a))
   if (interview && s.phase === 'day') return 'An interview is waiting. Go today: late means missed.'
+  if (s.morale < 35 && s.phase === 'night') return 'You are running low. A rest, a hobby, or an evening with somebody lifts your morale.'
   if (s.patience < 25) return `${hostName(s)} is running out of patience. Do some chores tonight.`
   const low = Math.min(...(s.apartments.length ? s.apartments.map((a) => a.deposit) : [Math.round(depositFor(s, 0.86) / 100) * 100]))
   if (s.job && s.cash >= low) return s.apartments.length ? 'You can afford a deposit. Sign a lease on the Today tab.' : 'You have a job and savings. Go and view apartments.'
@@ -78,7 +79,7 @@ export function lookBack(s: RunState, meta: Meta): LookBack {
       case 'executive': return ['Nothing. You made it.', []]
       case 'burnout': return ['Stress. Rest two evenings in a row whenever it passes 60.', ['weekends', 'boundaries', 'evenings']]
       case 'laidoff': return ['Standing. Coffee with a boss before a layoff round cuts your risk the most.', ['known', 'seen', 'order', 'parachute']]
-      case 'patience': return ['Your friend ran out of patience. One evening of chores buys about a week.', ['guest']]
+      case 'patience': return ['Your friend ran out of patience. One evening of chores buys three or four days.', ['guest']]
     }
     if (s.end?.reason === 'time' && s.day <= STAGE_DAY) return ['A second couch. Chores keep your friend willing, and three evenings of messages turn a contact into a friend.', ['guest', 'oldfriend']]
     if (s.act === 2) return ['You still had road ahead of you.', ['footing', 'deepwork', 'boundaries']]

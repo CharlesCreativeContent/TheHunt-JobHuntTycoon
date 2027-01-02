@@ -107,6 +107,13 @@ export const totalPay = (s: RunState) => jobsOf(s).reduce((t, j) => t + dayPay(s
 /** What side jobs bring in each week of the climb. */
 export const sidePay = (s: RunState) => s.sideJobs.reduce((t, j) => t + dayPay(s, j.listing) * 5, 0)
 export const dayPay = (s: RunState, listing = s.job?.listing) => Math.round((listing?.pay ?? 0) * multi(s, 'pay'))
+/** What a night on a couch takes out of you. The better you feel, the more there is to lose. Composure holds on to some of it, and an empty tank or a job costs more. */
+export const WEAR = { base: 7, from: 50, share: 0.3, tired: 4, job: 2 }
+export const moraleWear = (s: RunState) => Math.max(3, Math.round(
+  WEAR.base + Math.max(0, s.morale - WEAR.from) * WEAR.share + (s.energy < 25 ? WEAR.tired : 0) + workingJobs(s).length * WEAR.job - Math.floor(s.skills.grit / 3)))
+/** What another day of you takes out of whoever owns the couch. It always takes something. */
+export const PATIENCE = { day: 4, least: 1.5, long: 1 }
+export const patienceWear = (s: RunState) => Math.max(PATIENCE.least, PATIENCE.day + mod(s, 'patienceDrain') + (s.day > 30 ? PATIENCE.long : 0))
 /** What an evening off gives back: energy on the couch, stress on the climb. */
 export const restGain = (s: RunState) => Math.round((s.act === 1 ? 24 : 17) * multi(s, 'rest'))
 export const foodCost = (s: RunState) => Math.max(0, Math.round(12 + mod(s, 'food')))

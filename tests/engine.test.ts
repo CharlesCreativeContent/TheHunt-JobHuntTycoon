@@ -846,6 +846,18 @@ describe('the second round of player requests', () => {
       expect([t.v, E.depositFor(t), t.apartments[0].deposit]).toEqual([E.SAVE_VERSION, expect.closeTo(now), now])
     }
   })
+  test('every night wears on morale and on your host, and more from higher up', () => {
+    const at = (morale: number, more: Partial<E.RunState> = {}) => ({ ...night(atDay()), morale, patience: 70, energy: 80, cash: 500, slots: 0, breakChoices: [], streak: 0, ...more })
+    expect(E.moraleWear(at(100))).toBeGreaterThan(E.moraleWear(at(50)) + 10)
+    expect(E.moraleWear(at(60, { energy: 10 }))).toBeGreaterThan(E.moraleWear(at(60)))
+    expect(E.moraleWear(at(60, { skills: { ...at(60).skills, grit: 9 } }))).toBeLessThan(E.moraleWear(at(60)))
+    const s = at(100)
+    const t = E.reduce(s, { type: 'sleep' })
+    expect(t.morale).toBeLessThan(s.morale - 10)
+    expect(s.patience - t.patience).toBeGreaterThanOrEqual(3)
+    // A pile of discounts never stops it.
+    expect(E.patienceWear({ ...s, mods: { patienceDrain: -20 } })).toBe(E.PATIENCE.least)
+  })
   test('every owned room gives a bonus from the next morning, except on a daily couch', () => {
     for (const t of CATALOG.filter((x) => x.theme && x.id !== CATALOG[0].id)) { expect(t.perk).toBeTruthy(); expect(Object.keys(t.mods!).length).toBeGreaterThan(0) }
     const s = night(atDay())

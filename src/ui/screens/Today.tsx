@@ -90,6 +90,7 @@ export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume'
         </div>
       ) : (
         <>
+          <p className="fine">Going to sleep costs about {E.moraleWear(s)} morale and {Math.round(E.patienceWear(s))} patience. The higher your morale, the faster it drops.</p>
           <div className="actions">
             {ahead && <ActionCard hot icon="search" title={`Prepare for ${E.companyName(ahead.listing.company)}`} text="Learn how they interview" cost={`1 slot, ${E.COST.prep} energy`} dim={out} onClick={() => dispatch({ type: 'prep', listing: ahead.listing.id })} />}
             <ActionCard icon="moon" title="Rest" text={`Energy +${E.restGain(s)}, morale +7`} cost="1 slot" dim={out} onClick={() => dispatch({ type: 'rest' })} />

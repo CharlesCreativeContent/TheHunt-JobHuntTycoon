@@ -7,7 +7,7 @@ import {
   ACT1_DAYS, addStudy, applyBatch, changeRep, clamp, dayPay, foodCost, mainSkill, maxEnergy, milestone, mod, multi, news, routineSlots, shiftTerms, tally, toast,
 } from './helpers'
 import { draw, interviewOpen, makeGame, makeInterview, makeListing, pickKind, replyChance, resumeMatch, sendApplication } from './hiring'
-import { chorePay, depositFor, jobsOf, JUGGLE, maxJobs, roomForJob, workingJobs } from './helpers'
+import { chorePay, depositFor, moraleWear, patienceWear, jobsOf, JUGGLE, maxJobs, roomForJob, workingJobs } from './helpers'
 import { retryChance, rollHints, saveChance } from './social'
 import { negotiate, openNegotiation } from './negotiate'
 import { endRun, progressChallenge, reject, resolveInterview, toInterview } from './outcome'
@@ -20,8 +20,6 @@ import type { Action, Job, RunState } from './types'
 export const BIG_DAYS = [1, 8, 16, 24, 31, 38, 46, 53]
 /** Energy from a night on a couch, before anything helps. */
 const SLEEP = 42
-/** A second month is a lot to ask. */
-const LONG_STAY = 0.6
 /** Full days in a row that earn a bonus. */
 export const STREAK = 3
 
@@ -62,6 +60,8 @@ export function nextDay(s: RunState) {
       job.owed = 0
     }
   }
+  // Before the night's sleep, so an empty tank counts.
+  s.morale = clamp(s.morale - moraleWear(s))
   const juggling = Math.max(0, working.length - 1) * JUGGLE.energy
   const food = foodCost(s)
   const hungry = s.cash < food
@@ -71,7 +71,7 @@ export function nextDay(s: RunState) {
     s.morale = clamp(s.morale - 6)
     news(s, 'You were short on food money and slept badly. A gig would help.')
   }
-  s.patience = clamp(s.patience - Math.max(0.5, 2 + mod(s, 'patienceDrain') + (s.day > STAGE_DAY ? LONG_STAY : 0)))
+  s.patience = clamp(s.patience - patienceWear(s))
   if (s.patience <= 0) return endRun(s, 'patience')
   if (s.day >= ACT1_DAYS) return endRun(s, 'time')
   if (s.day === STAGE_DAY) {
@@ -459,7 +459,7 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
       s.cash += found
       s.done.choreDay = s.day
       tally(s, 'chores')
-      toast(s, found ? `You did the dishes and vacuumed the couch. +$${found}, patience +15.` : 'You did the dishes, including one that was not yours. Patience +15.', 'good')
+      toast(s, found ? `Dishes done, couch vacuumed. +$${found}, patience +15.` : 'You did the dishes, including one that was not yours. Patience +15.', 'good')
       return s
     case 'installRoutine': {
       if (!night || !ROUTINES[a.id] || s.routines.owned.includes(a.id) || !routineUnlocked(s, a.id) || !spend(s, COST.routine, ROUTINES[a.id].cost)) return finish(prev, s)

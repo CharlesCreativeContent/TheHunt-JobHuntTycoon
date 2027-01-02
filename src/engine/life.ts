@@ -106,7 +106,7 @@ export function reduceLife(prev: RunState, s: RunState, a: Action): RunState | n
       if (s.phase === 'day') s.slots += g.mods?.daySlots ?? 0
       if (night) s.slots += g.mods?.nightSlots ?? 0
       milestone(s, 'firstGear')
-      toast(s, `${g.name}. ${g.joke}`, 'good')
+      toast(s, `Yours: ${g.name[0].toLowerCase() + g.name.slice(1)}.`, 'good')
       return s
     }
     case 'hobby': {

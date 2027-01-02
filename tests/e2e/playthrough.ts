@@ -865,6 +865,8 @@ async function skillPerks() {
     await shot('perks-store')
     await page.locator('.gear', { hasText: 'A very loud keyboard' }).getByRole('button').click()
     assert.deepEqual((await save('run')).gear, ['keyboard'])
+    // The message about it must not cover anyone's face.
+    await shot('perks-bought')
     await page.getByText('Hobbies', { exact: true }).click()
     await page.getByText('Needs Systems 5').scrollIntoViewIfNeeded()
     await shot('perks-hobbies')

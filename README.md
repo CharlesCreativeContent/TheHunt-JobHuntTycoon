@@ -70,6 +70,7 @@ The main dials are:
 - `CHARM`, `FAME_ODDS`, and `HINT_LEVELS` in `engine/social.ts`: saved answers, post odds, and hints
 - `SKILL_PERKS` in `content/mastery.ts`, and `needs` on any item, routine, post, hobby, or partner: what each skill opens
 - `RETRY` in `engine/social.ts`: second tries from composure
+- `WEAR` and `PATIENCE` in `engine/helpers.ts`: what each night takes from morale and from your host
 - `JUGGLE` and `maxJobs` in `engine/helpers.ts`: what extra jobs cost, and how many fit in a day
 - `STAGE_DAY`, `STAY_PATIENCE`, and `FRIEND_TALKS` in `engine/life.ts`: what a second month takes
 - `GEAR`, `HOBBIES`, `FAME`, `POSTS`, `PARTNERS`, and `HOSTS` in `content/life.ts`: every multiplier and power. `multi` in `engine/helpers.ts` adds them up
