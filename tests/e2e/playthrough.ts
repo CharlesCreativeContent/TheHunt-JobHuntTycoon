@@ -789,6 +789,31 @@ async function otherSizes() {
   }
 }
 
+/** Phones start sound paused. The first tap has to wake it, and an iPhone has to be told that this is a game with music. */
+async function sound() {
+  const { page, click, shot, ctx } = await open(PHONE)
+  await page.addInitScript(() => {
+    const w = window as unknown as { resumed: number; AudioContext?: typeof AudioContext }
+    w.resumed = 0
+    Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' }, configurable: true })
+    const Real = w.AudioContext
+    if (Real) w.AudioContext = class extends Real { resume() { w.resumed++; return super.resume() } }
+  })
+  await page.reload()
+  const state = () => page.evaluate(() => { const w = window as unknown as { resumed: number }; return [w.resumed > 0 || !window.AudioContext, (navigator as unknown as { audioSession: { type: string } }).audioSession.type] })
+  await page.getByRole('button', { name: /^Settings/ }).waitFor()
+  assert.equal((await state())[1], 'auto')
+  await click(/^Settings/)
+  assert.deepEqual(await state(), [true, 'playback'])
+  await click('Test the sound')
+  await page.locator('.sound-test [role=status]').waitFor()
+  await shot('sound-test')
+  // With the music off, your own music keeps playing.
+  await page.getByRole('slider', { name: 'Music' }).fill('0')
+  assert.equal((await state())[1], 'ambient')
+  await ctx.close()
+}
+
 /** Two jobs at once: taking the second, seeing both, quitting one, and choosing a career. */
 async function manyJobs() {
   for (const size of [PHONE, { width: 320, height: 568 }, { width: 1280, height: 800 }]) {
@@ -902,7 +927,7 @@ async function requests() {
   }
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { requests, firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, hostBadge, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus, lifeOutside, secondMonth, manyJobs }
+const SCENARIOS: Record<string, () => Promise<void>> = { requests, firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, hostBadge, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus, lifeOutside, secondMonth, manyJobs, sound }
 // Name some scenarios to run only those: npm run e2e -- climb firstRun
 const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
 // A few at a time. All at once starves a small machine, and screens stop drawing long enough for taps to time out.

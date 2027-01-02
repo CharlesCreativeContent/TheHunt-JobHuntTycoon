@@ -10,7 +10,8 @@ import { loadGame } from './ui/store'
 
 startPlatform()
 startInput()
-for (const e of ['pointerup', 'keydown']) addEventListener(e, unlock, { passive: true })
+// Phones disagree about which of these counts as a tap.
+for (const e of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(e, unlock, { passive: true, capture: true })
 onVisibility((v) => setHidden(!v))
 void loadGame().finally(hideLaunch)
 createRoot(document.getElementById('root')!).render(<App />)

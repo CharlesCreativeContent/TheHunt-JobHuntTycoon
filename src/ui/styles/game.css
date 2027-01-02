@@ -73,3 +73,4 @@ blockquote { background: #dcebe8; border-radius: 18px 18px 18px 4px; padding: 12
 .your-jobs ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 10px; } .your-jobs li { display: flex; align-items: center; gap: 12px; } .your-jobs li div { flex: 1; min-width: 0; } .your-jobs li p { margin: 0; } .your-jobs li button { flex: none; }
 .listing .row + .corp-btn { margin-top: 8px; }
 .listing.live .row { flex-wrap: wrap; } .listing.live .row .corp-btn { flex: 1 1 auto; }
+.sound-test { display: grid; gap: 8px; margin-top: 8px; }

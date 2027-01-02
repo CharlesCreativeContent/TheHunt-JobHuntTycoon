@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { play } from '../../platform/audio'
+import { play, soundState } from '../../platform/audio'
 import { buzz } from '../../platform/haptics'
 import { Page } from '../bits'
 import { changeSettings, dispatch, exportSave, importSave, resetAll, useGame, type Settings } from '../store'
@@ -19,6 +19,16 @@ export function CopySave() {
     </>
   )
 }
+/** Plays something, and says what to check when it can't be heard. */
+function SoundTest({ off }: { off: boolean }) {
+  const [said, setSaid] = useState('')
+  const test = () => {
+    if (off) return setSaid('Effects are turned off. Raise the slider above first.')
+    play('offer')
+    setTimeout(() => setSaid(soundState() === 'on' ? 'Playing now. Hear nothing? Turn up the volume on your phone while this plays, turn off silent mode, and check for a muted tab or Bluetooth headphones.' : 'Your browser is holding the sound back. Tap once more, or close this tab and open the game again.'), 400)
+  }
+  return <div className="sound-test"><button className="secondary wide" onClick={test}>Test the sound</button>{said && <p className="note" role="status">{said}</p>}</div>
+}
 export function SettingsPage({ onBack, onReset }: { onBack: () => void; onReset: () => void }) {
   const g = useGame()
   const s = g.settings
@@ -36,7 +46,7 @@ export function SettingsPage({ onBack, onReset }: { onBack: () => void; onReset:
   )
   return (
     <Page title="Settings" onBack={onBack}>
-      <section><h2>Sound</h2>{slider('Music', 'music')}{slider('Effects', 'effects')}{toggle('Vibration', 'On phones that support it.', 'vibration')}</section>
+      <section><h2>Sound</h2>{slider('Music', 'music')}{slider('Effects', 'effects')}<SoundTest off={!s.effects} />{toggle('Vibration', 'On phones that support it.', 'vibration')}</section>
       <section><h2>Play</h2>{toggle('Untimed interviews', 'Take as long as you like. Scores are not affected.', 'untimed')}{toggle('Tips on the first days', 'Shown during your first run.', 'guide')}
         {g.run && g.run.phase !== 'ended' && (ask === 'run'
           ? <div className="confirm"><p>End this run now? You keep the Experience it has earned so far.</p><div className="row"><button className="secondary" onClick={() => setAsk(null)}>Keep playing</button><button className="danger" onClick={() => { dispatch({ type: 'endRun' }); onBack() }}>End this run</button></div></div>
