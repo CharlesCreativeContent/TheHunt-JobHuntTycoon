@@ -64,7 +64,7 @@ Bots play it with `playPlus` in `tests/bots.ts`, from the save of someone who ha
 
 The main dials are:
 
-- `DEPOSIT` in `engine/act1.ts`: what a first home costs
+- `DEPOSITS` in `engine/difficulty.ts`: what a first home costs
 - `BAR`, `PILE`, `PLAY_POINTS`, `PREP_POINTS`, and `PRACTICE` in `engine/hiring.ts`: replies and interviews
 - `BIG_DAYS` in `engine/act1.ts` and `content/upgrades.ts`: which mornings bring a big upgrade, and what the everyday ones give
 - `CHARM`, `FAME_ODDS`, and `HINT_LEVELS` in `engine/social.ts`: saved answers, post odds, and hints

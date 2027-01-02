@@ -7,7 +7,7 @@ import {
   ACT1_DAYS, addStudy, applyBatch, changeRep, clamp, dayPay, foodCost, mainSkill, maxEnergy, milestone, mod, multi, news, routineSlots, shiftTerms, tally, toast,
 } from './helpers'
 import { draw, interviewOpen, makeGame, makeInterview, makeListing, pickKind, replyChance, resumeMatch, sendApplication } from './hiring'
-import { jobsOf, JUGGLE, maxJobs, roomForJob, workingJobs } from './helpers'
+import { chorePay, depositFor, jobsOf, JUGGLE, maxJobs, roomForJob, workingJobs } from './helpers'
 import { retryChance, rollHints, saveChance } from './social'
 import { negotiate, openNegotiation } from './negotiate'
 import { endRun, progressChallenge, reject, resolveInterview, toInterview } from './outcome'
@@ -16,8 +16,6 @@ import { morningRoutines, routineUnlocked } from './routines'
 import { addContact, daySlots, makeShifts } from './run'
 import type { Action, Job, RunState } from './types'
 
-/** A typical deposit, with the first month, the last month, and a fee for the fee. The biggest dial for how hard the couch is. */
-export const DEPOSIT = 31000
 /** Mornings with a big upgrade. Every other morning brings a small one. */
 export const BIG_DAYS = [1, 8, 16, 24, 31, 38, 46, 53]
 /** Energy from a night on a couch, before anything helps. */
@@ -269,7 +267,7 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
       if (!day || !act1 || !spend(s, COST.view)) return finish(prev, s)
       s.apartments = sample(s, APARTMENTS, 3).map((t) => ({
         id: s.nextId++, name: t.name, quirk: t.quirk, calm: t.calm,
-        deposit: Math.round((DEPOSIT * t.cost * (1 - mod(s, 'depositOff')) * (1 + s.heat * 0.1) + int(s, -40, 40)) / 10) * 10,
+        deposit: Math.round((depositFor(s, t.cost) + int(s, -40, 40)) / 10) * 10,
         rent: Math.round((110 * t.cost) / 5) * 5,
       }))
       toast(s, 'You saw three places and one landlord who never blinked.', 'good')
@@ -457,8 +455,11 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
     case 'chores':
       if (!night || !act1 || !spend(s, COST.chores)) return finish(prev, s)
       s.patience = clamp(s.patience + 15)
+      const found = chorePay(s)
+      s.cash += found
+      s.done.choreDay = s.day
       tally(s, 'chores')
-      toast(s, 'You did the dishes, including one that was not yours. Patience +15.', 'good')
+      toast(s, found ? `You did the dishes and vacuumed the couch. +$${found}, patience +15.` : 'You did the dishes, including one that was not yours. Patience +15.', 'good')
       return s
     case 'installRoutine': {
       if (!night || !ROUTINES[a.id] || s.routines.owned.includes(a.id) || !routineUnlocked(s, a.id) || !spend(s, COST.routine, ROUTINES[a.id].cost)) return finish(prev, s)

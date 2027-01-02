@@ -414,7 +414,7 @@ describe('difficulty', () => {
   })
   test('deposits and interviews follow the setting', () => {
     const deposit = (d: E.Difficulty) => { const s = E.reduce({ ...at(d), phase: 'day', slots: 3 }, { type: 'viewApartments' }); return Math.min(...s.apartments.map((x) => x.deposit)) }
-    expect(deposit('gentle')).toBeLessThan(deposit('standard'))
+    expect(deposit('gentle')).toBe(deposit('standard'))
     expect(deposit('tough')).toBeGreaterThan(deposit('standard'))
   })
   test('a save from before this setting loads as Standard', () => {
@@ -819,6 +819,32 @@ describe('the second round of player requests', () => {
     expect([t.networking!.social, t.networking!.guests[0].result, t.networking!.guests[0].again, t.networking!.retry]).toEqual([social, null, true, false])
     t = E.reduce(t, { type: 'chat', guest: 0, topic: wrong[1] })
     expect([t.networking!.social, t.networking!.guests[0].result]).toEqual([social - 1, 'miss'])
+  })
+  test('chores pay a little, and more with a better Pay multiplier', () => {
+    const s = night(atDay())
+    const t = E.reduce(s, { type: 'chores' })
+    expect(t.cash - s.cash).toBe(E.chorePay(s))
+    expect(E.chorePay(s)).toBeGreaterThan(0)
+    // Once an evening. The next one pays again.
+    expect(E.reduce({ ...t, slots: 4, energy: 100 }, { type: 'chores' }).cash).toBe(t.cash)
+    expect(E.chorePay({ ...t, day: t.day + 1 })).toBe(E.chorePay(s))
+    expect(t.patience).toBe(Math.min(100, s.patience + 15))
+    expect(E.chorePay({ ...s, gear: ['boots'] })).toBeGreaterThan(E.chorePay(s))
+  })
+  test('a first home costs about $10,000, and $20,000 on Tough', () => {
+    const typical = (difficulty: E.Difficulty) => E.depositFor(E.newRun(E.newMeta(), 'tech', 'otis', 3, { difficulty }))
+    expect([typical('gentle'), typical('standard'), typical('tough')]).toEqual([10000, 10000, 20000])
+    const seen = E.reduce({ ...atDay(), heat: 0, mods: {} }, { type: 'viewApartments' }).apartments.map((a) => a.deposit)
+    expect(Math.min(...seen)).toBeGreaterThan(8500)
+    expect(Math.max(...seen)).toBeLessThan(11900)
+  })
+  test('a run saved before deposits came down gets the new price', () => {
+    for (const [difficulty, old] of [['gentle', 0.35], ['tough', -0.2]] as const) {
+      const s = { ...E.newRun(E.newMeta(), 'tech', 'otis', 3, { difficulty }), v: 6, mods: { depositOff: old } }
+      const t = E.migrateRun({ ...s, apartments: [{ id: 1, name: 'Studio with a bathtub in the kitchen', quirk: '', deposit: 31000, rent: 110, calm: 1 }] })!
+      const now = difficulty === 'tough' ? 20000 : 10000
+      expect([t.v, E.depositFor(t), t.apartments[0].deposit]).toEqual([E.SAVE_VERSION, expect.closeTo(now), now])
+    }
   })
   test('every owned room gives a bonus from the next morning, except on a daily couch', () => {
     for (const t of CATALOG.filter((x) => x.theme && x.id !== CATALOG[0].id)) { expect(t.perk).toBeTruthy(); expect(Object.keys(t.mods!).length).toBeGreaterThan(0) }

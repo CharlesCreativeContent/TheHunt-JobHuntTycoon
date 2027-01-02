@@ -199,7 +199,7 @@ export function decide(s: RunState, st: Style, r: R): Action {
   if (fun) return fun
   const warm = s.contacts.find((x) => x.usedDay < s.day - 1)
   if (warm && !s.job && rand(r) < 0.35) return { type: 'message', contact: warm.id }
-  if (s.job) return { type: s.energy < 80 ? 'rest' : 'sleep' }
+  if (s.job) return { type: s.energy >= 30 && E.chorePay(s) ? 'chores' : s.energy < 80 ? 'rest' : 'sleep' }
   const weakest = [...main, 'talk' as const].sort((a, b) => s.skills[a] - s.skills[b])[0]
   return { type: 'study', skill: savvy ? weakest : pick(r, [...main, 'talk' as const]), deep: s.energy >= 35 && rand(r) < 0.4 + st.savvy * 0.6 }
 }

@@ -3,9 +3,10 @@ import { MASTER, type Needs, SKILL_PERKS } from '../content/mastery'
 import { PATHS, pathSkills } from '../content/skills'
 import { ITEM } from '../economy/catalog'
 import { DRAFT } from './ai'
+import { DEPOSITS } from './difficulty'
 import type { Effect, Job, Meta, ModKey, Mods, Multis, RunState, SkillId } from './types'
 
-export const SAVE_VERSION = 6
+export const SAVE_VERSION = 7
 export const ACT1_DAYS = 60
 export const DAY_SLOTS = 4
 export const NIGHT_SLOTS = 4
@@ -77,11 +78,15 @@ export const mod = (s: RunState, k: ModKey) =>
   + ((s.room && ITEM[s.room]?.mods?.[k]) || 0)
   + lifeMod(s, k)
 
+/** The deposit on a place that costs `share` of a typical one. */
+export const depositFor = (s: RunState, share = 1) => DEPOSITS[s.difficulty] * share * (1 - mod(s, 'depositOff')) * (1 + s.heat * 0.1)
 export const maxEnergy = (s: RunState) => 100 + mod(s, 'energyMax')
 export const routineSlots = (s: RunState) => 2 + mod(s, 'routineSlots')
 export const hasRoutine = (s: RunState, id: RunState['routines']['active'][number]) => s.routines.active.includes(id)
 export const applyBatch = (s: RunState) => 2 + mod(s, 'applyBatch') + (s.drafting ? DRAFT.batch : 0)
 export const gigPay = (s: RunState) => 32 + mod(s, 'gigPay')
+/** What chores pay: couch change, and a thank you. Only the first ones each evening. */
+export const chorePay = (s: RunState) => (s.done.choreDay === s.day ? 0 : Math.round(18 * multi(s, 'pay')))
 export const gigEnergy = (s: RunState) => 23 + mod(s, 'gigEnergy')
 /** What one odd job pays and costs today. */
 export function shiftTerms(s: RunState, id: string) {

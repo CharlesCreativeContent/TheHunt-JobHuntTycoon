@@ -1,9 +1,8 @@
-import { DEPOSIT } from './act1'
 import { layoffNear, layoffRisk } from './rivals'
 import { promotionBlockers, TEAM, topSkill, PROMOTION } from './act2'
 import { interviewOpen, PREP_POINTS, resumeMatch } from './hiring'
 import { routinesFor, routineUnlocked } from './routines'
-import { roomForJob, routineSlots } from './helpers'
+import { depositFor, roomForJob, routineSlots } from './helpers'
 import { COMPANY, ROUTINES, SKILLS } from '../content'
 import { couches, FRIEND_TALKS, hostName, STAGE_DAY, STAY_PATIENCE } from './life'
 import { lessonStatus } from './meta'
@@ -39,7 +38,7 @@ export function advice(s: RunState): string {
   const interview = s.apps.find((a) => interviewOpen(s, a))
   if (interview && s.phase === 'day') return 'An interview is waiting. Go today: late means missed.'
   if (s.patience < 25) return `${hostName(s)} is running out of patience. Do some chores tonight.`
-  const low = Math.min(...(s.apartments.length ? s.apartments.map((a) => a.deposit) : [DEPOSIT * 0.8]))
+  const low = Math.min(...(s.apartments.length ? s.apartments.map((a) => a.deposit) : [Math.round(depositFor(s, 0.86) / 100) * 100]))
   if (s.job && s.cash >= low) return s.apartments.length ? 'You can afford a deposit. Sign a lease on the Today tab.' : 'You have a job and savings. Go and view apartments.'
   if (s.job) return `Save about $${low.toLocaleString('en-US')} for a deposit. ${roomForJob(s) ? 'A second job pays better than gigs.' : 'Every gig and payday counts.'}`
   if (s.phase === 'night') {

@@ -1,8 +1,8 @@
-import { ACHIEVEMENTS, BREAK, EVENT, FRIEND, FRIENDS, GEAR_BY_ID, HOBBY, LESSON, MILESTONES, PARTNER, PATHS, ROUTINES, SHIFT, STORY_PARTS } from '../content'
+import { ACHIEVEMENTS, APARTMENTS, BREAK, EVENT, FRIEND, FRIENDS, GEAR_BY_ID, HOBBY, LESSON, MILESTONES, PARTNER, PATHS, ROUTINES, SHIFT, STORY_PARTS } from '../content'
 import { withDaily } from './daily'
 import { TWIST } from './twists'
 import { DIFFICULTY } from './difficulty'
-import { ACT1_DAYS, SAVE_VERSION } from './helpers'
+import { ACT1_DAYS, depositFor, SAVE_VERSION } from './helpers'
 import { makeMembers, makeRival } from './rivals'
 import { pick } from './rng'
 import { makeShifts } from './run'
@@ -105,7 +105,7 @@ export function migrateRun(raw: unknown): RunState | null {
     s.contacts = s.contacts.map((c) => ({ ...c, talks: Math.max(0, c.warmth - 1) }))
   }
   // Version 6 allows several jobs at once.
-  if (s.v === 5) Object.assign(s, { v: SAVE_VERSION, sideJobs: [] })
+  if (s.v === 5) Object.assign(s, { v: 6, sideJobs: [] })
   s.gear = s.gear.filter((id) => GEAR_BY_ID[id])
   s.hobbies = Object.fromEntries(Object.entries(s.hobbies).filter(([id]) => HOBBY[id]))
   s.matches = s.matches.filter((m) => PARTNER[m.kind])
@@ -118,6 +118,12 @@ export function migrateRun(raw: unknown): RunState | null {
   s.drafting ??= false
   s.when ??= {}
   if (!DIFFICULTY[s.difficulty]) s.difficulty = 'standard'
+  if (s.v === 6) {
+    // Version 7 gave each difficulty its own deposit, in place of a discount, and made them all much lower.
+    s.v = SAVE_VERSION
+    s.mods.depositOff = (s.mods.depositOff ?? 0) + { gentle: -0.35, standard: 0, tough: 0.2 }[s.difficulty]
+    if (s.act === 1) for (const a of s.apartments) a.deposit = Math.min(a.deposit, Math.round(depositFor(s, APARTMENTS.find((x) => x.name === a.name)?.cost ?? 1) / 10) * 10)
+  }
   s.shifts = s.shifts.filter((x) => SHIFT[x])
   if (s.event && !EVENT[s.event]) {
     s.event = null
