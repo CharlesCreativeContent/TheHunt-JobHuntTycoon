@@ -46,6 +46,16 @@ export function startPlatform() {
     const sw = navigator.serviceWorker
     let had = !!sw.controller // The very first install is not an update.
     sw.addEventListener('controllerchange', () => { if (had) { updated = true; tell() } had = true })
-    sw.register('./sw.js').then((r) => onVisibility((v) => { if (v) r.update().catch(() => {}) })).catch(() => {})
+    let watching = false
+    // One file that fails to download throws the whole offline copy away, so try again a few times.
+    const install = (tries: number) => {
+      const again = () => { if (tries > 1) setTimeout(() => install(tries - 1), 3000) }
+      sw.register('./sw.js').then((r) => {
+        r.installing?.addEventListener('statechange', (e) => { if ((e.target as ServiceWorker).state === 'redundant' && !r.active) again() })
+        if (!watching) onVisibility((v) => { if (v) r.update().catch(() => {}) })
+        watching = true
+      }).catch(again)
+    }
+    install(5)
   }
 }

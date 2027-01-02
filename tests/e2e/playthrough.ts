@@ -1,5 +1,6 @@
 // Plays the built game in a real browser. Run `npm run build` first, then `npm run e2e`.
 // Set BROWSER to firefox or webkit to use those engines. Screenshots go to tests/e2e/output.
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import * as playwright from 'playwright'
@@ -128,10 +129,30 @@ async function firstRun() {
 /** Turns the real server off: the service worker should still serve the whole game. */
 async function offline() {
   const own = await preview({ preview: { port: 4379 } })
+  // Files for the offline copy fail for the first few seconds, as on a bad connection. The app has to try again by itself.
+  let began = 0
+  own.middlewares.stack.unshift({ route: '', handle: (q: IncomingMessage, r: ServerResponse, next: () => void) => {
+    if (q.headers['sec-fetch-dest'] !== 'empty' || !q.url?.includes('/assets/')) return next()
+    began ||= Date.now()
+    if (Date.now() - began > 2500) return next()
+    r.statusCode = 503
+    r.end()
+  } })
   const { page, ctx, click } = await open(PHONE, { run: base() }, own.resolvedUrls!.local[0])
-  await page.evaluate(async () => { await navigator.serviceWorker.ready; while (!navigator.serviceWorker.controller) await new Promise((r) => setTimeout(r, 50)) })
+  const state = await page.evaluate(async () => {
+    const sw = navigator.serviceWorker
+    for (let i = 0; i < 600 && !sw.controller; i++) await new Promise((r) => setTimeout(r, 50))
+    const r = await sw.getRegistration()
+    return sw.controller ? 'ready' : `no offline copy after 30 s (installing ${r?.installing?.state}, waiting ${r?.waiting?.state}, active ${r?.active?.state})`
+  })
+  assert.equal(state, 'ready')
+  assert.ok(began)
   const count = problems.length
-  await new Promise<void>((done) => { own.httpServer.close(() => done()); (own.httpServer as unknown as { closeAllConnections(): void }).closeAllConnections() })
+  // A browser can slip in one more connection while the server closes, so keep hanging up until it has.
+  const server = own.httpServer as unknown as { close(done: () => void): void; closeAllConnections(): void }
+  const hangUp = setInterval(() => server.closeAllConnections(), 100)
+  await new Promise<void>((done) => server.close(done))
+  clearInterval(hangUp)
   await page.reload()
   await click(/Continue: day 9/)
   await page.locator('.shift').first().click()
