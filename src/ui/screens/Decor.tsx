@@ -4,7 +4,19 @@ import { Page } from '../bits'
 import { Icon } from '../Icon'
 import { Avatar } from '../scenes/Person'
 import { Scene } from '../scenes/Scene'
+import type { SceneProps } from '../scenes/Scene'
 import { buyItem, changeSettings, useGame } from '../store'
+
+/** What you get up to in each room. */
+const POSE: Record<string, Partial<SceneProps>> = {
+  'theme-house': { item: 'mug' },
+  'theme-sorbet': { standing: true, item: 'cheer', lean: -4 },
+  'theme-nightshift': { item: 'laptop', mood: 'visionary' },
+  'theme-greenhouse': { standing: true, item: 'can', spot: 140, flip: true },
+  'theme-diner': { item: 'popcorn', mood: 'surprised' },
+  'theme-seaside': { lounging: true, item: 'book', mood: 'calm' },
+  'theme-midnight': { standing: true, item: 'record', lean: 6, spot: 196 },
+}
 
 export function Decor({ onBack, onLook }: { onBack: () => void; onLook: () => void }) {
   const g = useGame()
@@ -20,7 +32,7 @@ export function Decor({ onBack, onLook }: { onBack: () => void; onLook: () => vo
           const on = g.settings.theme === i.id
           return (
             <article key={i.id} className={on ? 'on' : ''}>
-              <div className="decor-scene"><Scene place="flat" time="day" theme={i.theme!} mood="happy" look={g.settings.look} item="mug" trophies={2} still /></div>
+              <div className="decor-scene"><Scene place="flat" time="day" theme={i.theme!} mood="happy" look={g.settings.look} trophies={2} still {...(POSE[i.id] ?? POSE['theme-house'])} /></div>
               <div className="decor-text"><h2>{i.name}</h2><p>{i.text}</p><p className="room-perk">{i.perk}</p>
                 {owned ? <button className="secondary" disabled={on} onClick={() => changeSettings({ theme: i.id })}>{on ? 'In use' : 'Use this'}</button>
                   : <button className="primary" disabled={total < i.price} onClick={() => buyItem(i.id)}>{i.price} tickets</button>}

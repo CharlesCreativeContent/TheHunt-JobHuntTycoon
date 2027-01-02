@@ -57,8 +57,7 @@ export function Jobs({ run: s }: { run: RunState }) {
                 <button className="corp-btn wide" disabled={s.phase !== 'day' || !open} aria-disabled={s.slots <= 0} onClick={() => dispatch({ type: 'startInterview', listing: a.listing.id })}>{s.phase === 'day' ? 'Go to the interview (1 slot)' : 'Interviews are by day'}</button>
               </>
             ) : (
-              <><p>They want you. The offer lasts until day {a.day}.{s.job && ` You earn ${money(s.job.listing.pay)} a day now, so this is ${a.listing.pay === s.job.listing.pay ? 'the same' : `${money(Math.abs(a.listing.pay - s.job.listing.pay))} ${a.listing.pay > s.job.listing.pay ? 'more' : 'less'}`}. Your old job pays what it owes you when you quit.`}</p>
-                <div className="row">{s.job && <button className="corp-btn ghost" onClick={() => dispatch({ type: 'declineOffer', listing: a.listing.id })}>Stay put</button>}<button className="corp-btn ghost" disabled={a.haggled} onClick={() => dispatch({ type: 'haggle', listing: a.listing.id })}>{a.haggled ? 'You negotiated' : 'Negotiate'}</button><button className="corp-btn" onClick={() => dispatch({ type: 'acceptOffer', listing: a.listing.id })}>{s.job ? 'Quit and switch' : 'Accept'}</button></div></>
+              <Offer run={s} app={a} />
             )}
           </article>
         )
@@ -74,5 +73,28 @@ export function Jobs({ run: s }: { run: RunState }) {
       {waiting.length > 0 && <><h2>Your applications</h2><AppList apps={waiting} /></>}
       {over.length > 0 && <><h2>Closed <small>{over.length}</small></h2><AppList apps={over.slice(0, 12)} /></>}
     </div>
+  )
+}
+
+/** An offer: take it, take it as well, or swap the worst-paid job for it. */
+function Offer({ run: s, app: a }: { run: RunState; app: Application }) {
+  const jobs = E.jobsOf(s)
+  const room = E.roomForJob(s)
+  const worst = [...jobs].sort((x, y) => x.listing.pay - y.listing.pay)[0]
+  const gap = worst ? a.listing.pay - worst.listing.pay : 0
+  const accept = (quit?: number) => dispatch({ type: 'acceptOffer', listing: a.listing.id, quit })
+  return (
+    <>
+      <p>They want you. The offer lasts until day {a.day}.{worst && (room
+        ? ` You can work here too: it takes one more day slot, and ${E.JUGGLE.energy} energy a night.`
+        : ` ${jobs.length} jobs is all your day can hold, so something has to go.`)}</p>
+      {worst && <p className="fine">{E.companyName(worst.listing.company)} pays {money(worst.listing.pay)} a day, so this is {gap ? `${money(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'}` : 'the same'}.</p>}
+      <div className="row">
+        {worst && <button className="corp-btn ghost" onClick={() => dispatch({ type: 'declineOffer', listing: a.listing.id })}>Turn down</button>}
+        <button className="corp-btn ghost" disabled={a.haggled} onClick={() => dispatch({ type: 'haggle', listing: a.listing.id })}>{a.haggled ? 'You negotiated' : 'Negotiate'}</button>
+        {room && <button className="corp-btn" onClick={() => accept()}>{worst ? 'Take this job too' : 'Accept'}</button>}
+      </div>
+      {worst && <button className={`corp-btn wide${room ? ' ghost' : ''}`} onClick={() => accept(worst.listing.id)}>Quit {E.companyName(worst.listing.company)} and switch</button>}
+    </>
   )
 }

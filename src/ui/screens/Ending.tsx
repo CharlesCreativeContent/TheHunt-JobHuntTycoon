@@ -34,7 +34,7 @@ export function Ending({ run, onNext }: { run: RunState; onNext: (lesson: string
         {win && run.ai && <p>An AI wrote your farewell card. It got your name wrong. Every person in the building signed it anyway.</p>}
         {win && !run.ai && !run.daily && <section className="card plus"><h2>New Game+ is open</h2><p>Years later, the hunt starts again, and the machines got there first. Your next run can take on the AI job market: fake listings, bot interviewers, and rivals that never sleep.</p></section>}
         {best && <p className="best">Your best run yet</p>}
-        <p className="reached">{c ? `You reached ${PATHS[run.path].ladder[c.level]} in ${c.week} weeks.` : `You made it to day ${run.day} with $${run.cash} saved${run.job ? ' and a job' : ''}.`}</p>
+        <p className="reached">{c ? `You reached ${PATHS[run.path].ladder[c.level]} in ${c.week} weeks.` : `You made it to day ${run.day} with $${run.cash} saved${run.sideJobs.length ? ` and ${run.sideJobs.length + 1} jobs` : run.job ? ' and a job' : ''}.`}</p>
         <section className="look-back">
           {back.good.length > 0 && <div><h2>What went well</h2><ul>{back.good.map((x) => <li key={x}>{x}</li>)}</ul></div>}
           {!win && <div><h2>What held you back</h2><p>{back.bottleneck}{!c && closest > 0 && ` You missed by a few points ${closest === 1 ? 'once' : `${closest} times`}.`}</p></div>}

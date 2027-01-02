@@ -1,7 +1,7 @@
 import { AI_BAR } from './ai'
 import { COMPANIES, COMPANY, PATHS, PROJECTS } from '../content'
 import { lifeTurn, turnNo } from './life'
-import { clamp, milestone, mod, multi, news, toast } from './helpers'
+import { clamp, jobsOf, JUGGLE, milestone, mod, multi, news, sidePay, toast } from './helpers'
 import { makeInterview } from './hiring'
 import { guarded, weeklyRoutines } from './routines'
 import { offerBreaks } from './upgrades'
@@ -12,7 +12,7 @@ import type { Apartment, Career, EndReason, ProjectCard, RunState } from './type
 
 export const WEEK_SLOTS = 4
 export const EVENING_SLOTS = 4
-export const weekSlots = (s: RunState) => WEEK_SLOTS + mod(s, 'daySlots') + guarded(s)
+export const weekSlots = (s: RunState) => Math.max(1, WEEK_SLOTS + mod(s, 'daySlots') + guarded(s) - s.sideJobs.length)
 export const eveningSlots = (s: RunState) => EVENING_SLOTS + mod(s, 'eveningSlots') + mod(s, 'nightSlots')
 /** Weeks a company waits for your next promotion before standing starts to fall faster: up or out. */
 export const PATIENT_WEEKS = 12
@@ -48,6 +48,7 @@ export function makeProjects(s: RunState): ProjectCard[] {
 
 export function enterAct2(s: RunState, apt: Apartment) {
   const company = s.job!.listing.company
+  for (const j of jobsOf(s)) { s.cash += j.owed; j.owed = 0 }
   s.act = 2
   s.career = {
     company, level: 0, week: 1, weekInLevel: 1, pay: 0, rent: apt.rent, calm: apt.calm, home: 1,
@@ -178,10 +179,12 @@ export function nextWeek(s: RunState): EndReason | null {
   const c = s.career!
   s.report = []
   s.quiet = 0
-  const pay = payNow(s)
+  const side = sidePay(s)
+  const pay = payNow(s) + side
+  c.stress = clamp(c.stress + s.sideJobs.length * JUGGLE.stress)
   const net = pay - c.rent - 150
   s.cash = Math.max(0, s.cash + net)
-  news(s, `Payday: $${pay}. After rent and food you kept $${net}.`, true)
+  news(s, `Payday: $${pay}${side ? `, with $${side} from the side` : ''}. After rent and food you kept $${net}.`, true)
   c.stress = clamp(c.stress - 2 - c.calm - mod(s, 'weekRest'))
   const overdue = Math.max(0, c.weekInLevel - PATIENT_WEEKS)
   const fade = Math.max(0, 5 + c.level * 1.2 + s.heat * 0.5 + mod(s, 'standingDecay')) + overdue * 1.5

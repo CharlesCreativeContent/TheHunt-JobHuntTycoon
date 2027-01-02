@@ -3,6 +3,7 @@ import * as E from '../../engine'
 import type { RunState } from '../../engine'
 import { ActionCard, money } from '../bits'
 import { Icon } from '../Icon'
+import { YourJobs } from './YourJobs'
 import { dispatch } from '../store'
 import { EveningCards } from './Life'
 import { SkillList } from './You'
@@ -51,7 +52,7 @@ function NextCouch({ run: s }: { run: RunState }) {
     <section className={`card couch-plan${ok ? ' ok' : ''}`}>
       <h2>After day {E.STAGE_DAY} <small>{E.STAGE_DAY + 1 - s.day} days to go</small></h2>
       <ul>
-        <li className={stay ? 'on' : ''}><Icon name={stay ? 'check' : 'home'} size={18} /><span><b>Stay with {FRIEND[s.friend].name}</b> Patience {Math.round(s.patience)}, needs {E.STAY_PATIENCE}</span></li>
+        <li className={stay ? 'on' : ''}><Icon name={stay ? 'check' : 'home'} size={18} /><span><b>Stay with {FRIEND[s.friend].name}</b> Patience {Math.floor(s.patience)}, needs {E.STAY_PATIENCE}</span></li>
         <li className={friends.length ? 'on' : ''}><Icon name={friends.length ? 'check' : 'people'} size={18} /><span><b>{friends.length ? `${friends.map((c) => c.name).join(' or ')} would have you` : 'Or find another couch'}</b> {friends.length ? '' : best?.talks ? `${best.name}: ${best.talks} of ${E.FRIEND_TALKS} messages` : `Message one contact on ${E.FRIEND_TALKS} evenings`}</span></li>
       </ul>
     </section>
@@ -81,7 +82,7 @@ export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume'
       {day ? (
         <div className="actions">
           {interview && <ActionCard hot icon="chat" title="Go to your interview" text={`${interview.listing.title}, ${interview.round === 1 ? 'first round' : 'final round'}`} cost="1 slot, 10 energy" dim={out} onClick={() => go('jobs')} />}
-          <ActionCard icon="search" title={s.job ? 'Look for a better job' : 'Search the board'} text={s.job ? 'You can switch any time' : 'Find new listings'} cost={E.freeSearch(s) ? 'Free' : `1 slot, ${E.COST.browse} energy`} dim={out && !E.freeSearch(s)} onClick={() => dispatch({ type: 'browse' })} />
+          <ActionCard icon="search" title={s.job ? 'Look for another job' : 'Search the board'} text={s.job ? (E.roomForJob(s) ? 'You can hold several' : 'You can switch any time') : 'Find new listings'} cost={E.freeSearch(s) ? 'Free' : `1 slot, ${E.COST.browse} energy`} dim={out && !E.freeSearch(s)} onClick={() => dispatch({ type: 'browse' })} />
           {!!looking && <ActionCard icon="send" title="Apply to jobs" text={s.applyCredit ? `${s.applyCredit} free application${s.applyCredit > 1 ? 's' : ''} left` : `${s.listings.length} listing${s.listings.length === 1 ? '' : 's'}, ${E.applyBatch(s)} per slot`} cost={s.applyCredit ? 'Free' : `1 slot, ${E.COST.apply} energy`} dim={!s.applyCredit && out} onClick={() => go('jobs')} />}
           {wait === 0 ? <ActionCard icon="people" title="Networking event" text="Today only. Meet four people." cost={`1 slot, ${E.COST.network} energy, $${E.COST.networkCash}`} dim={out} onClick={() => dispatch({ type: 'network' })} />
             : <ActionCard icon="people" title="Networking event" text={wait > 0 ? `Next one in ${wait} day${wait > 1 ? 's' : ''}` : 'Date to be announced'} dim onClick={() => {}} />}
@@ -104,7 +105,7 @@ export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume'
       )}
       {day && <NextCouch run={s} />}
       {day && <Shifts run={s} />}
-      {s.job && <section className="card"><h2>Your job</h2><p>{s.job.listing.title} at {E.companyName(s.job.listing.company)}. {money(E.dayPay(s))} a day, paid every four days. Work takes one day slot.</p></section>}
+      <YourJobs run={s} />
       {s.apartments.length > 0 && (
         <section>
           <h2>Apartments you saw</h2>

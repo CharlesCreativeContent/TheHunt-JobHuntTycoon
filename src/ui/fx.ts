@@ -77,6 +77,8 @@ export function react(a: Action, prev: RunState, s: RunState) {
   const offer = s.apps.find((x) => x.status === 'offer' && prev.apps.find((y) => y.listing.id === x.listing.id)?.status !== 'offer')
   if (offer) { moment({ kind: 'offer', title: 'They want you', text: `${offer.listing.title} at ${COMPANY[offer.listing.company].name}, $${offer.listing.pay} a day.` }); sound = 'offer'; shake = 'big' }
   if (!prev.job && s.job) { moment({ kind: 'hired', title: 'You are hired', text: `${s.job.listing.title}. There will be a lanyard.` }); sound = 'offer'; shake = 'big' }
+  const extra = s.act === 1 && s.sideJobs.length > prev.sideJobs.length && s.sideJobs.at(-1)
+  if (extra) { moment({ kind: 'hired', title: `${E.jobsOf(s).length} jobs at once`, text: `${extra.listing.title}. Another lanyard for the collection.` }); sound = 'offer'; shake = 'big' }
   if (prev.phase !== 'movein' && s.phase === 'movein') { sound = 'home'; shake = 'big' }
   if (c && pc && c.level > pc.level) { moment({ kind: 'promotion', title: E.jobTitle(s), text: c.level >= 4 ? 'The door has your name on it.' : 'New title. New chair. Same coffee.' }); sound = 'promotion'; shake = 'big' }
   if (s.phase === 'ended' && prev.phase !== 'ended') sound = s.end?.reason === 'executive' ? 'promotion' : 'sleep'
@@ -85,7 +87,7 @@ export function react(a: Action, prev: RunState, s: RunState) {
   else if (s.phase !== prev.phase) set({ message: null })
   const news = s.toast && s.toast.n !== prev.toast?.n ? s.toast.tone : null
   const turnedDown = s.counts.rejected > prev.counts.rejected
-  if (level(s) > level(prev) || offer || (!prev.job && s.job) || s.challengesDone > prev.challengesDone || (c && pc && c.level > pc.level)) feel('cheer')
+  if (level(s) > level(prev) || offer || (!prev.job && s.job) || extra || s.challengesDone > prev.challengesDone || (c && pc && c.level > pc.level)) feel('cheer')
   else if (turnedDown || s.streak < prev.streak - 1 || (news === 'bad' && used)) feel('slump')
   if (sound) play(sound)
   buzz(shake)

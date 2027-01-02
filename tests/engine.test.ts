@@ -646,12 +646,56 @@ describe('the second round of player requests', () => {
     const old = s.job.listing.company
     const app = E.sendApplication(s, { ...E.makeListing(s), company: old === 'zest' ? 'crumbly' : 'zest', pay: 150 })
     app.status = 'offer'
-    const t = E.reduce(s, { type: 'acceptOffer', listing: app.listing.id })
+    const t = E.reduce(s, { type: 'acceptOffer', listing: app.listing.id, quit: s.job.listing.id })
+    expect(t.sideJobs).toEqual([])
     expect(t.job).toMatchObject({ startDay: s.day + 1, owed: 0 })
     expect(t.job!.listing.pay).toBe(150)
     expect(t.cash).toBe(s.cash + 270)
     expect(t.rep[old]).toBeLessThan(s.rep[old] ?? 0)
     expect(E.reduce(s, { type: 'browse' }).listings.length).toBeGreaterThan(s.listings.length)
+  })
+  test('several jobs at once: each takes a slot and pays, and one slot always stays free', () => {
+    let s = atDay()
+    for (let i = 0; i < 4; i++) {
+      const app = E.sendApplication(s, { ...E.makeListing(s), id: 800 + i, pay: 100 + i })
+      app.status = 'offer'
+    }
+    for (let i = 0; i < 4; i++) s = E.reduce(s, { type: 'acceptOffer', listing: 800 + i })
+    // The fourth does not fit, and its offer stays open.
+    expect(E.jobsOf(s).map((j) => j.listing.id)).toEqual([800, 801, 802])
+    expect(s.apps.find((a) => a.listing.id === 803)!.status).toBe('offer')
+    expect(E.totalPay(s)).toBe(303)
+    expect(E.daySlots(s)).toBe(E.DAY_SLOTS)
+    const later = { ...s, day: s.day + 1 }
+    expect(E.daySlots(later)).toBe(1)
+    const sleep = (x: E.RunState) => E.reduce({ ...x, phase: 'night', slots: 0, energy: 10, morale: 60, cash: 500, patience: 60, breakChoices: [] }, { type: 'sleep' })
+    const one = sleep({ ...later, sideJobs: [] })
+    const three = sleep(later)
+    expect(three.sideJobs.map((j) => j.owed)).toEqual([101, 102])
+    expect(one.energy - three.energy).toBe(2 * E.JUGGLE.energy)
+    // Quitting the first one moves the next one up.
+    const quit = E.reduce({ ...three, phase: 'day' }, { type: 'quitJob', listing: 800 })
+    expect([quit.job!.listing.id, quit.sideJobs.length]).toEqual([801, 1])
+    expect(quit.cash).toBeGreaterThan(three.cash)
+  })
+  test('side jobs carry on into the climb, until you quit them', () => {
+    const s = atDay()
+    const [a, b] = [0, 1].map((i) => ({ listing: { ...E.makeListing(s), id: 700 + i, pay: 100 }, startDay: 1, owed: 50 }))
+    Object.assign(s, { job: a, sideJobs: [b], phase: 'movein', cash: 0, apartments: [{ id: 1, name: '', quirk: '', deposit: 0, rent: 100, calm: 0 }] })
+    const t = E.reduce(s, { type: 'enterAct2', job: 701 })
+    expect([t.career!.company, t.sideJobs[0].listing.id, t.cash]).toEqual([b.listing.company, 700, 100])
+    expect(E.weekSlots(t)).toBe(E.WEEK_SLOTS - 1)
+    const week = (x: E.RunState) => E.reduce({ ...x, rng: 5, phase: 'night', slots: 0, breakChoices: [] }, { type: 'sleep' })
+    const q = E.reduce({ ...t, phase: 'night' }, { type: 'quitJob', listing: 700 })
+    expect(E.weekSlots(q)).toBe(E.WEEK_SLOTS)
+    expect(week(t).cash - week(q).cash).toBe(500)
+    expect(week(t).career!.stress).toBeGreaterThan(week(q).career!.stress)
+    // The career itself is not a side job.
+    expect(E.reduce({ ...t, phase: 'night' }, { type: 'quitJob', listing: 701 }).sideJobs).toHaveLength(1)
+  })
+  test('the first host lets you stay from 85 patience', () => {
+    const s = atDay()
+    expect([84.9, 85].map((patience) => E.couches({ ...s, patience }).stay)).toEqual([false, true])
   })
   test('every owned room gives a bonus from the next morning, except on a daily couch', () => {
     for (const t of CATALOG.filter((x) => x.theme && x.id !== CATALOG[0].id)) { expect(t.perk).toBeTruthy(); expect(Object.keys(t.mods!).length).toBeGreaterThan(0) }
@@ -707,8 +751,8 @@ describe('sixty days, and a life outside the hunt', () => {
 
   test('the second month needs a patient friend, or a contact you wrote to three times', () => {
     const last = (over: Partial<RunState>) => E.reduce(night({ day: 30, slots: 0, ...over }), { type: 'sleep' })
-    expect(last({ patience: 40, contacts: [pal(2)] }).end?.reason).toBe('time')
-    const kept = last({ patience: 60 })
+    expect(last({ patience: 84, contacts: [pal(2)] }).end?.reason).toBe('time')
+    const kept = last({ patience: 95 })
     expect([kept.day, kept.phase]).toEqual([31, 'stage'])
     expect(E.reduce(kept, { type: 'moveCouch', contact: 900 })).toBe(kept)
     const stayed = E.reduce(kept, { type: 'moveCouch', contact: null })

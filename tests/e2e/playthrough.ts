@@ -789,6 +789,44 @@ async function otherSizes() {
   }
 }
 
+/** Two jobs at once: taking the second, seeing both, quitting one, and choosing a career. */
+async function manyJobs() {
+  for (const size of [PHONE, { width: 320, height: 568 }, { width: 1280, height: 800 }]) {
+    const s = base()
+    s.job = { listing: { ...s.listings[0], id: 890, company: 'crumbly', pay: 90 }, startDay: 3, owed: 90 }
+    Object.assign(E.sendApplication(s, { ...E.makeListing(s), id: 900, company: 'zest', pay: 140 }), { status: 'offer', day: 12 })
+    const big = size.width < 350 ? 3 : 1
+    const { page, click, shot, save, ctx, clear } = await open(size, { run: s, settings: { guide: false, text: big } })
+    await click(/Continue/)
+    await click(/^Jobs/)
+    await shot('second-offer')
+    await click('Take this job too')
+    await clear().catch(() => {})
+    await click(/^Today/)
+    await page.getByText('Your jobs').last().scrollIntoViewIfNeeded()
+    await shot('two-jobs')
+    const two = await save('run')
+    assert.deepEqual([two.job.listing.id, two.sideJobs[0].listing.id], [890, 900])
+    await click(/^Quit Crumbly/)
+    await click(/^Yes, quit/)
+    assert.deepEqual([(await save('run')).job.listing.id, (await save('run')).sideJobs.length], [900, 0])
+    await page.evaluate((r) => localStorage.setItem('thehunt.run', JSON.stringify(r)), { ...two, phase: 'movein', apartments: [{ id: 1, name: 'Studio', quirk: 'It hums.', deposit: 1, rent: 100, calm: 0 }] })
+    await page.reload()
+    await click(/Continue/)
+    await page.getByText('Which job is your career?').scrollIntoViewIfNeeded()
+    await shot('choose-career')
+    await page.locator('dialog .choices button').nth(1).click()
+    const climb = await save('run')
+    assert.deepEqual([climb.career.company, climb.sideJobs[0].listing.id], ['zest', 890])
+    await page.evaluate((r) => localStorage.setItem('thehunt.run', JSON.stringify(r)), { ...climb, phase: 'night', slots: 2, breakChoices: [], report: [] })
+    await page.reload()
+    await click(/Continue/)
+    await page.getByText('On the side').scrollIntoViewIfNeeded()
+    await shot('side-job')
+    await ctx.close()
+  }
+}
+
 /** Changing jobs in the first month, routines by day and night, eyes that stay put, and where old applications go. */
 async function requests() {
   const s = base()
@@ -799,14 +837,14 @@ async function requests() {
   s.difficulty = 'tough'
   const { page, click, shot, save, ctx, clear, evening } = await open(PHONE, { run: s })
   await click(/Continue/)
-  await page.getByText('Look for a better job').waitFor()
+  await page.getByText('Look for another job').waitFor()
   await click(/^You$/)
   assert.equal(await page.getByRole('button', { name: /^Turn off/ }).isDisabled(), true)
   await click(/^Jobs/)
   await shot('switch')
   const order = await page.locator('.applist em').evaluateAll((all) => all.map((e) => e.className))
   assert.deepEqual([order[0], ...order.slice(1).sort()], ['sent', 'ghosted', 'rejected'])
-  await click('Quit and switch')
+  await click(/^Quit .* and switch$/)
   await clear().catch(() => {})
   assert.equal((await save('run')).job.listing.pay, 140)
   await click(/^Today/)
@@ -864,7 +902,7 @@ async function requests() {
   }
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { requests, firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, hostBadge, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus, lifeOutside, secondMonth }
+const SCENARIOS: Record<string, () => Promise<void>> = { requests, firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, hostBadge, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus, lifeOutside, secondMonth, manyJobs }
 // Name some scenarios to run only those: npm run e2e -- climb firstRun
 const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
 // A few at a time. All at once starves a small machine, and screens stop drawing long enough for taps to time out.

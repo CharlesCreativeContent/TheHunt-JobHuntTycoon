@@ -110,10 +110,13 @@ export function decide(s: RunState, st: Style, r: R): Action {
     const worth = (x: string) => E.shiftTerms(s, x).pay - E.shiftTerms(s, x).energy * 0.5 + (SHIFT[x].study ? (s.job ? 0 : 12) : 0) + (SHIFT[x].meet && !s.job ? 8 : 0)
     return { type: 'gig', shift: savvy ? [...open].sort((a, b) => worth(b) - worth(a))[0] : pick(r, open) }
   }
+  // A planner holds as many jobs as the day allows while there is time for them to pay. Others stop at two.
+  const more = !c && !!s.job && s.day < 46 && E.roomForJob(s) && E.jobsOf(s).length < (savvy ? 9 : 2)
+  if (c && s.sideJobs.length && (c.level > 0 || c.stress > 45) && (s.phase === 'day' || s.phase === 'night')) return { type: 'quitJob', listing: s.sideJobs[0].listing.id }
   if (!c) {
     if (s.challenge?.state === 'offered') return { type: 'answerChallenge', accept: true }
     const offer = s.apps.find((a) => a.status === 'offer')
-    if (offer && !s.job) return offer.haggled || !savvy ? { type: 'acceptOffer', listing: offer.listing.id } : { type: 'haggle', listing: offer.listing.id }
+    if (offer && (!s.job || more)) return offer.haggled || !savvy ? { type: 'acceptOffer', listing: offer.listing.id } : { type: 'haggle', listing: offer.listing.id }
     if (s.job) {
       const apt = s.apartments.find((a) => a.deposit <= s.cash)
       if (apt) return { type: 'signLease', apartment: apt.id }
@@ -141,9 +144,9 @@ export function decide(s: RunState, st: Style, r: R): Action {
       return { type: 'work' }
     }
     const ready = s.apps.find((a) => E.interviewOpen(s, a))
-    if (ready && !s.job && s.energy >= 10) return { type: 'startInterview', listing: ready.listing.id }
+    if (ready && (!s.job || more) && s.energy >= 10) return { type: 'startInterview', listing: ready.listing.id }
     if (s.job && !s.apartments.length && s.cash > 850) return { type: 'viewApartments' }
-    if (s.job || s.cash < 30) return gig()
+    if (s.job && !(more && savvy) || s.cash < 30) return gig()
     const open = s.apps.filter((a) => a.status === 'sent' || a.status === 'interview').length
     // A careful reader skips the fake jobs, so they apply one at a time.
     const real = s.listings.filter((l) => !l.ghost)
@@ -176,7 +179,7 @@ export function decide(s: RunState, st: Style, r: R): Action {
   if (s.energy >= 9 && s.patience < (plan && s.day > 22 ? E.STAY_PATIENCE + 6 : 20) && rand(r) < 0.4 + st.savvy * 0.6) return { type: 'chores' }
   if (s.energy < (savvy ? 45 : 25) || s.morale < 30) return { type: 'rest' }
   const ahead = s.apps.find((a) => a.status === 'interview' && !a.prep)
-  if (ahead && !s.job && s.energy >= 20 && rand(r) < st.savvy) return { type: 'prep', listing: ahead.listing.id }
+  if (ahead && (!s.job || more) && s.energy >= 20 && rand(r) < st.savvy) return { type: 'prep', listing: ahead.listing.id }
   const auto = habit(s)
   if (auto) return auto
   if (s.bullets.length < 4) return { type: 'saveResume', ...bestResume(s, st.savvy < 0.7 && rand(r) < 0.25) }
@@ -242,7 +245,7 @@ export function randomAction(s: RunState, r: R): Action {
   return pick<Action>(r, [
     { type: 'pickBreak', id: s.breakChoices[0] ?? '' }, { type: 'choose', index: Math.floor(rand(r) * 2) }, { type: 'startDay' }, { type: 'goHome' }, { type: 'sleep' },
     { type: 'browse' }, { type: 'apply', listing: l }, { type: 'gig' }, { type: 'applyBest' }, { type: 'toggleDrafting' }, { type: 'prep', listing: app }, { type: 'finishDrill', right: rand(r) < 0.5 }, { type: 'viewApartments' }, { type: 'signLease', apartment: s.apartments[0]?.id ?? 0 }, { type: 'enterAct2' },
-    { type: 'startInterview', listing: app }, { type: 'finishInterview', score: rand(r) }, { type: 'acceptOffer', listing: app }, { type: 'declineOffer', listing: app }, { type: 'haggle', listing: app },
+    { type: 'startInterview', listing: app }, { type: 'finishInterview', score: rand(r) }, { type: 'acceptOffer', listing: app }, { type: 'acceptOffer', listing: app, quit: s.job?.listing.id }, { type: 'quitJob', listing: s.sideJobs[0]?.listing.id ?? s.job?.listing.id ?? 0 }, { type: 'declineOffer', listing: app }, { type: 'haggle', listing: app },
     { type: 'negotiate', move: pick(r, ['quiet', 'evidence', 'ask10', 'ask20', 'ask30', 'done'] as const) }, { type: 'finishStory', choice: Math.floor(rand(r) * 2) }, { type: 'rival', move: pick(r, ['befriend', 'compete'] as const) }, { type: 'chooseGoal', index: Math.floor(rand(r) * 3) },
     { type: 'network' }, { type: 'chat', guest: g, topic: s.networking?.guests[g].topics[Math.floor(rand(r) * 3)] ?? 'music' }, { type: 'leaveNetworking' },
     { type: 'study', skill, deep: rand(r) < 0.5 }, { type: 'saveResume', ...bestResume(s, rand(r) < 0.5) }, { type: 'message', contact: s.contacts[0]?.id ?? 0 }, { type: 'chores' }, { type: 'rest' },

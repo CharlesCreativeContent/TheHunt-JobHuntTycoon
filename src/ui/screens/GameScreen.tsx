@@ -153,7 +153,10 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
           <p>You turn the key yourself. Then you do it again, just to hear it.</p>
           <blockquote className="says">{them('happy', 64)}{s.host ? 'You came with two boxes and left with friends. Take the good lamp.' : FRIEND[s.friend].bye}<cite>{E.hostName(s)}</cite></blockquote>
           <p>The couch is behind you. Next: the climb. Turns are weeks now, and stress replaces energy.</p>
-          <button className="primary wide" onClick={() => { dispatch({ type: 'enterAct2' }); setTab('today') }}>Start the job</button>
+          {s.sideJobs.length > 0 && <><h3>Which job is your career?</h3><p className="fine">The others carry on as side jobs. Each takes one slot a week, and you can quit any time.</p></>}
+          {s.sideJobs.length > 0
+            ? <div className="choices">{E.jobsOf(s).map((j) => <button key={j.listing.id} onClick={() => { dispatch({ type: 'enterAct2', job: j.listing.id }); setTab('today') }}><b>{j.listing.title}</b><span>{E.companyName(j.listing.company)}, {money(j.listing.pay)} a day</span></button>)}</div>
+            : <button className="primary wide" onClick={() => { dispatch({ type: 'enterAct2' }); setTab('today') }}>Start the job</button>}
         </Sheet>
       )}
     </div>
@@ -168,7 +171,7 @@ function SecondMonth({ run: s }: { run: RunState }) {
     <Sheet title="A month on the couch" key="stage">
       <p>Thirty days are up. {stay ? `${f.name} has stopped calling it "for now".` : `${f.name} needs the living room back, and is sorry, and means both.`} You have thirty more days to get a place of your own.</p>
       <div className="couches">
-        <button disabled={!stay} onClick={() => dispatch({ type: 'moveCouch', contact: null })}><Avatar look={FRIEND_LOOK[s.friend]} face={stay ? 'happy' : 'sad'} size={56} /><span><b>{stay ? `Stay with ${f.name}` : `${f.name} can't`}</b><span>{stay ? `${f.perk}. Patience ${Math.round(s.patience)}, +10.` : `Patience is ${Math.round(s.patience)}, and it takes ${E.STAY_PATIENCE}.`}</span></span></button>
+        <button disabled={!stay} onClick={() => dispatch({ type: 'moveCouch', contact: null })}><Avatar look={FRIEND_LOOK[s.friend]} face={stay ? 'happy' : 'sad'} size={56} /><span><b>{stay ? `Stay with ${f.name}` : `${f.name} can't`}</b><span>{stay ? `${f.perk}. Patience ${Math.round(s.patience)}, +10.` : `Patience is ${Math.floor(s.patience)}, and it takes ${E.STAY_PATIENCE}.`}</span></span></button>
         {friends.map((c) => <button key={c.id} onClick={() => dispatch({ type: 'moveCouch', contact: c.id })}><Avatar look={c.look} face="happy" size={56} /><span><b>Move in with {c.name}</b><span>{E.hostKind(c).perk}. Patience starts at 75.</span></span></button>)}
       </div>
       <p className="fine">{friends.length ? `If you move, you leave ${f.name}'s perk${f.quirk ? ' and quirk' : ''} behind.` : 'Nobody else knows you well enough yet. Three evenings of messages make a friend.'} Second months are harder on everyone: patience drops a little faster.</p>

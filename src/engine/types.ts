@@ -240,6 +240,7 @@ export interface Match { name: string; look: number; kind: string }
 export type Phase = 'drill' | 'break' | 'event' | 'morning' | 'day' | 'night' | 'interview' | 'networking' | 'negotiate' | 'story' | 'review' | 'movein' | 'stage' | 'ended'
 export type EndReason = 'time' | 'patience' | 'burnout' | 'laidoff' | 'executive' | 'quit'
 
+export interface Job { listing: Listing; startDay: number; owed: number }
 export interface RunState {
   v: number
   id: string
@@ -282,7 +283,9 @@ export interface RunState {
   room: string | null
   counts: { browse: number; apply: number; gig: number; study: number; chat: number; interviewWin: number; rejected: number }
   apartments: Apartment[]
-  job: { listing: Listing; startDay: number; owed: number } | null
+  job: Job | null
+  /** More jobs next to the first one. Each takes a slot. */
+  sideJobs: Job[]
   networking: Networking | null
   networkingDay: number
   interview: InterviewState | null
@@ -350,10 +353,13 @@ export type Action =
   | { type: 'finishDrill'; right: boolean }
   | { type: 'viewApartments' }
   | { type: 'signLease'; apartment: number }
-  | { type: 'enterAct2' }
+  /** `job` is the listing to build a career on. The others carry on as side jobs. */
+  | { type: 'enterAct2'; job?: number }
+  | { type: 'quitJob'; listing: number }
   | { type: 'startInterview'; listing: number }
   | { type: 'finishInterview'; score: number }
-  | { type: 'acceptOffer'; listing: number }
+  /** `quit` is a job to leave for this one. Without it, you keep them all. */
+  | { type: 'acceptOffer'; listing: number; quit?: number }
   | { type: 'declineOffer'; listing: number }
   | { type: 'haggle'; listing: number }
   | { type: 'negotiate'; move: NegotiationMove }

@@ -101,9 +101,11 @@ export function migrateRun(raw: unknown): RunState | null {
   }
   if (s.v === 4) {
     // Version 5 made the couch 60 days, and added the store, hobbies, followers, dating, and a second host.
-    Object.assign(s, { v: SAVE_VERSION, host: null, gear: [], hobbies: {}, online: { followers: 0, posted: 0 }, matches: [], partner: null })
+    Object.assign(s, { v: 5, host: null, gear: [], hobbies: {}, online: { followers: 0, posted: 0 }, matches: [], partner: null })
     s.contacts = s.contacts.map((c) => ({ ...c, talks: Math.max(0, c.warmth - 1) }))
   }
+  // Version 6 allows several jobs at once.
+  if (s.v === 5) Object.assign(s, { v: SAVE_VERSION, sideJobs: [] })
   s.gear = s.gear.filter((id) => GEAR_BY_ID[id])
   s.hobbies = Object.fromEntries(Object.entries(s.hobbies).filter(([id]) => HOBBY[id]))
   s.matches = s.matches.filter((m) => PARTNER[m.kind])

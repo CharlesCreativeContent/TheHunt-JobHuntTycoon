@@ -2,7 +2,7 @@ import { COMPANIES, FRIEND_STORIES, FRIENDS, INTERESTS, NAMES, PATHS, SHIFTS, ST
 import { offerBreaks } from './upgrades'
 import { AI_MODS } from './ai'
 import { DIFFICULTY } from './difficulty'
-import { clamp, DAY_SLOTS, lessonMods, maxEnergy, milestone, mod, NIGHT_SLOTS, SAVE_VERSION, sumMods, WORK_SLOTS } from './helpers'
+import { clamp, DAY_SLOTS, lessonMods, maxEnergy, milestone, mod, NIGHT_SLOTS, SAVE_VERSION, sumMods, WORK_SLOTS, workingJobs } from './helpers'
 import { makeListing } from './hiring'
 import { newMeta } from './meta'
 import { TWIST } from './twists'
@@ -36,7 +36,7 @@ export function newRun(own: Meta, path: PathId, friend: string, seed: number, op
     listings: [], apps: [], applyCredit: 0, contacts: [], rep: {},
     routines: { owned: [], active: [] }, routineDays: {}, done: {}, room: opts.daily ? null : opts.room ?? null,
     counts: { browse: 0, apply: 0, gig: 0, study: 0, chat: 0, interviewWin: 0, rejected: 0 },
-    apartments: [], job: null, networking: null, networkingDay: 0, interview: null, event: null, seenEvents: [],
+    apartments: [], job: null, sideJobs: [], networking: null, networkingDay: 0, interview: null, event: null, seenEvents: [],
     challenge: null, challengesDone: 0, career: null,
     report: [], toast: null, log: [], shifts: [], drill: null, asked: [], quiet: 0, practice: 0, difficulty, twist: twist?.id ?? null, daily: opts.daily ?? null, when: {}, milestones: [], end: null,
     host: null, gear: [], hobbies: {}, online: { followers: 0, posted: 0 }, matches: [], partner: null,
@@ -67,6 +67,6 @@ export function addContact(s: RunState, warmth: number, from?: { name: string; c
   milestone(s, 'firstContact')
 }
 
-/** Slots a given day offers, after the job takes its share. */
-export const daySlots = (s: RunState) => DAY_SLOTS + mod(s, 'daySlots') - (s.job && s.day >= s.job.startDay ? WORK_SLOTS : 0)
+/** Slots a given day offers, after every job takes its share. */
+export const daySlots = (s: RunState) => Math.max(1, DAY_SLOTS + mod(s, 'daySlots') - workingJobs(s).length * WORK_SLOTS)
 export const nightSlots = (s: RunState) => NIGHT_SLOTS + mod(s, 'nightSlots')

@@ -70,3 +70,6 @@ blockquote { background: #dcebe8; border-radius: 18px 18px 18px 4px; padding: 12
 .couches { display: grid; gap: 10px; } .couches button { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px; border-radius: 18px; background: var(--well); color: var(--ink); min-height: 76px; } .couches button > span { display: grid; flex: 1; min-width: 0; } .couches button > span > span { color: var(--soft); font-size: .93rem; } .couches :disabled { opacity: .7; }
 .life-seg { flex-wrap: wrap; } .life-seg label { flex: 1 1 5.4em; padding: 0 6px; }
 .next { gap: 10px; } .next .pips { flex: none; } .pips:has(i:nth-child(6)) { gap: 3px; } .pips:has(i:nth-child(6)) i { width: 10px; height: 10px; }
+.your-jobs ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 10px; } .your-jobs li { display: flex; align-items: center; gap: 12px; } .your-jobs li div { flex: 1; min-width: 0; } .your-jobs li p { margin: 0; } .your-jobs li button { flex: none; }
+.listing .row + .corp-btn { margin-top: 8px; }
+.listing.live .row { flex-wrap: wrap; } .listing.live .row .corp-btn { flex: 1 1 auto; }

@@ -1,12 +1,12 @@
 import { BREAK, BREAKS, UPGRADES } from '../content'
-import { applyEffect, changeRep, clamp, maxEnergy } from './helpers'
+import { applyEffect, changeRep, clamp, maxEnergy, roomForJob } from './helpers'
 import { makeListing } from './hiring'
 import { pick, sample } from './rng'
 import type { RunState } from './types'
 
 /** Three to choose from. Big ones come once a run, and everyday ones can come back. */
 export function offerBreaks(s: RunState, otherwise: 'morning' | 'day', big = true) {
-  const useful = (b: (typeof BREAKS)[number]) => (!b.act || b.act === s.act) && (!b.now?.teamMorale || !!s.career?.members.length) && (!b.now?.rival || !!s.career?.rival && !s.career.rival.ally) && (!b.now?.referral || !s.job) && (!b.now?.apply || !s.job) && (!b.mods.teamCare || (s.career?.level ?? 0) >= 1)
+  const useful = (b: (typeof BREAKS)[number]) => (!b.act || b.act === s.act) && (!b.now?.teamMorale || !!s.career?.members.length) && (!b.now?.rival || !!s.career?.rival && !s.career.rival.ally) && (!b.now?.referral || !s.job || roomForJob(s)) && (!b.now?.apply || !s.job || roomForJob(s)) && (!b.mods.teamCare || (s.career?.level ?? 0) >= 1)
   const large = BREAKS.filter((b) => useful(b) && !s.breaks.includes(b.id))
   // Never the same everyday one two mornings in a row.
   const small = UPGRADES.filter((b) => useful(b) && b.id !== s.breaks.at(-1))

@@ -161,7 +161,8 @@ function poll(t: number) {
 export function startInput() {
   using('touch')
   addEventListener('keydown', onKey)
-  addEventListener('pointerdown', () => using('touch'), { passive: true })
+  // After the tap, because the key hints that go away with it would move buttons from under the finger.
+  addEventListener('pointerup', () => setTimeout(() => using('touch')), { passive: true })
   addEventListener('focusin', (e) => { const el = e.target as HTMLElement; if (el.matches(CONTROLS)) last = el.getBoundingClientRect() })
   addEventListener('gamepadconnected', () => { if (!polling) { polling = true; requestAnimationFrame(poll) } })
 }

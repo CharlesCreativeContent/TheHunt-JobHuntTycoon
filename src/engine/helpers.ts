@@ -2,9 +2,9 @@ import { BOND, BREAK, DEVOTED, FAME, FRIEND, GEAR_BY_ID, HOBBY, HOBBY_LEVELS, HO
 import { PATHS } from '../content/skills'
 import { ITEM } from '../economy/catalog'
 import { DRAFT } from './ai'
-import type { Effect, Meta, ModKey, Mods, Multis, RunState, SkillId } from './types'
+import type { Effect, Job, Meta, ModKey, Mods, Multis, RunState, SkillId } from './types'
 
-export const SAVE_VERSION = 5
+export const SAVE_VERSION = 6
 export const ACT1_DAYS = 60
 export const DAY_SLOTS = 4
 export const NIGHT_SLOTS = 4
@@ -81,6 +81,17 @@ export function shiftTerms(s: RunState, id: string) {
   return { pay: Math.round(gigPay(s) * t.pay * multi(s, 'pay')) + tip, tip, energy: Math.max(4, gigEnergy(s) + t.energy) }
 }
 /** What a day at the job pays. */
+/** What every job after the first costs: energy overnight on the couch, and stress each week of the climb. */
+export const JUGGLE = { energy: 8, stress: 6 }
+/** Every job you hold, the first one first. */
+export const jobsOf = (s: RunState): Job[] => (s.job ? [s.job, ...s.sideJobs] : [])
+export const workingJobs = (s: RunState) => jobsOf(s).filter((j) => s.day >= j.startDay)
+/** A job fits while it leaves one day slot for everything else. */
+export const maxJobs = (s: RunState) => Math.floor((DAY_SLOTS + mod(s, 'daySlots') - 1) / WORK_SLOTS)
+export const roomForJob = (s: RunState) => s.act === 1 && jobsOf(s).length < maxJobs(s)
+export const totalPay = (s: RunState) => jobsOf(s).reduce((t, j) => t + dayPay(s, j.listing), 0)
+/** What side jobs bring in each week of the climb. */
+export const sidePay = (s: RunState) => s.sideJobs.reduce((t, j) => t + dayPay(s, j.listing) * 5, 0)
 export const dayPay = (s: RunState, listing = s.job?.listing) => Math.round((listing?.pay ?? 0) * multi(s, 'pay'))
 /** What an evening off gives back: energy on the couch, stress on the climb. */
 export const restGain = (s: RunState) => Math.round((s.act === 1 ? 24 : 17) * multi(s, 'rest'))

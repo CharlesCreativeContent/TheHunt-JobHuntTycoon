@@ -101,7 +101,7 @@ function Torso({ look, face, suit, asleep }: { look: Look; face: Face; suit?: bo
     </>
   )
 }
-export type Item = 'laptop' | 'book' | 'mug' | 'phone' | 'box' | 'broom' | 'folder' | 'crossed' | 'popcorn' | 'keys' | null
+export type Item = 'laptop' | 'book' | 'mug' | 'phone' | 'box' | 'broom' | 'folder' | 'crossed' | 'popcorn' | 'keys' | 'cheer' | 'can' | 'record' | null
 const Arm = ({ d, color, hand, skin }: { d: string; color: string; hand: [number, number]; skin: string }) => (
   <g><path d={d} stroke={color} strokeWidth="13" strokeLinecap="round" strokeLinejoin="round" fill="none" /><circle cx={hand[0]} cy={hand[1]} r="6" fill={skin} /></g>
 )
@@ -120,6 +120,9 @@ function Arms({ look, suit, item }: { look: Look; suit?: boolean; item: Item }) 
     case 'broom': return <g className="sweep"><path d="M24-70 44 48" stroke="#b57f48" strokeWidth="5" strokeLinecap="round" /><path d="M36 42l16-3 6 22-28 5Z" fill="#e6a533" />{a('M-25-44Q-14-26 20-38', [27, -40], 'M25-44Q44-34 32-18', [32, -17])}</g>
     case 'folder': return <><path d="M-16-36h34v34h-34Z" fill="#e6b455" /><path d="M-16-36h14l3-4h17v7h-34Z" fill="#cf9b3c" />{both(-14)}</>
     case 'keys': return <>{a('M-25-44Q-36-22-28 0', [-28, 3], 'M25-44Q46-50 42-70', [42, -74])}<g className="jingle"><circle cx="42" cy="-84" r="6" fill="none" stroke="#ffd166" strokeWidth="3.500" /><path d="M42-78v-2M46-84l12 2-1 5" stroke="#ffd166" strokeWidth="3.500" fill="none" strokeLinecap="round" /></g></>
+    case 'cheer': return a('M-25-44Q-46-56-44-86', [-45, -92], 'M25-44Q46-56 44-86', [45, -92])
+    case 'can': return <>{a('M-25-44Q-42-34-28-16', [-24, -14], 'M25-44Q46-44 50-36', [54, -35])}<path d="M46-32h30l-3 26H49Z" fill="#3f9c8f" /><path d="M76-26l20-16 5 5-26 24Z" fill="#3f9c8f" /><path d="M93-45l11 9" stroke="#2c7268" strokeWidth="5" strokeLinecap="round" /><path d="M49-32q12-14 24 0" fill="none" stroke="#2c7268" strokeWidth="5" /><g fill="#9fd8f0"><circle cx="105" cy="-26" r="2.500" /><circle cx="110" cy="-16" r="2.500" /><circle cx="107" cy="-5" r="2.500" /></g></>
+    case 'record': return <>{a('M-25-44Q-46-30-38-10', [-36, -5], 'M25-44Q48-54 50-74', [51, -78])}<circle cx="54" cy="-96" r="21" fill="#1d1826" /><circle cx="54" cy="-96" r="15" fill="none" stroke="#fff" opacity=".2" strokeWidth="1.500" /><circle cx="54" cy="-96" r="7" fill="#ffd166" /><circle cx="54" cy="-96" r="1.600" fill="#1d1826" /><path d="M-26-88a26 27 0 0 1 52 0" stroke="#1d1826" strokeWidth="5" fill="none" /><rect x="-32" y="-91" width="10" height="18" rx="5" fill="#ffd166" /><rect x="22" y="-91" width="10" height="18" rx="5" fill="#ffd166" /></>
     case 'crossed': return <><Arm d="M25-44Q36-22-10-22" hand={[-15, -22]} color={color} skin={skin} /><Arm d="M-25-44Q-36-18 10-16" hand={[16, -18]} color={color} skin={skin} /><path d="M25-44Q36-22-10-22" stroke="#000" opacity=".08" strokeWidth="13" fill="none" /></>
     default: return both(-2)
   }
@@ -140,6 +143,15 @@ export const Standing = ({ look, face = 'calm', suit, item = null, walk }: Perso
     <g stroke={suit ? '#27314d' : PANTS} strokeWidth="18" strokeLinecap="round"><path className="leg-a" d="M-11-62v52" /><path className="leg-b" d="M11-62v52" /></g>
     <g className="leg-a" ><path d="M-24 0q0-10 12-10h9V0Z" fill="#f4efe2" /></g><g className="leg-b"><path d="M24 0q0-10-12-10H3V0Z" fill="#f4efe2" /></g>
     <g transform="translate(0 -62)"><g className="breathe"><Torso look={look} face={face} suit={suit} /><g className="pose" key={item}><Arms look={look} suit={suit} item={item} /></g></g></g>
+  </g>
+)
+/** Stretched out along a couch. The origin is the seat, at the left arm. */
+export const Lounging = ({ look, face = 'calm', item = null }: PersonProps) => (
+  <g>
+    <path d="M10-22q20-16 38-4l6 24H4Z" fill="#fff" /><path d="M10-22q20-16 38-4l1 5q-20-10-39 4Z" fill="#000" opacity=".07" />
+    <g stroke={PANTS} strokeWidth="17" strokeLinecap="round" strokeLinejoin="round" fill="none"><path d="M76-8h66" /><path d="M76-10 110-42 134-10" /><path d="M76-10 110-42 134-10" stroke="#000" opacity=".1" /></g>
+    <path d="M141-17q13-4 15 2v17h-15ZM128-16q14-4 19 3l-2 11h-17Z" fill="#f4efe2" />
+    <g transform="translate(74 -8) rotate(-44)"><g className="breathe"><Torso look={look} face={face} /><Arms look={look} item={item} /></g></g>
   </g>
 )
 /** Asleep along a couch that is `w` wide. The origin is the seat, at the left arm. */

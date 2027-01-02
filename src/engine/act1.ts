@@ -7,15 +7,16 @@ import {
   ACT1_DAYS, addStudy, applyBatch, changeRep, clamp, dayPay, foodCost, mainSkill, maxEnergy, milestone, mod, multi, news, routineSlots, shiftTerms, tally, toast,
 } from './helpers'
 import { draw, interviewOpen, makeGame, makeInterview, makeListing, pickKind, replyChance, resumeMatch, sendApplication } from './hiring'
+import { jobsOf, JUGGLE, maxJobs, roomForJob, workingJobs } from './helpers'
 import { negotiate, openNegotiation } from './negotiate'
 import { endRun, progressChallenge, reject, resolveInterview, toInterview } from './outcome'
 import { int, pick, roll, sample, shuffle } from './rng'
 import { morningRoutines, routineUnlocked } from './routines'
 import { addContact, daySlots, makeShifts } from './run'
-import type { Action, RunState } from './types'
+import type { Action, Job, RunState } from './types'
 
 /** A typical deposit, with the first month, the last month, and a fee for the fee. The biggest dial for how hard the couch is. */
-export const DEPOSIT = 18000
+export const DEPOSIT = 25000
 /** Mornings with a big upgrade. Every other morning brings a small one. */
 export const BIG_DAYS = [1, 8, 16, 24, 31, 38, 46, 53]
 /** Energy from a night on a couch, before anything helps. */
@@ -35,23 +36,38 @@ export function beginDay(s: RunState, force = false) {
   s.phase = s.career?.reviewDue ? 'review' : 'day'
 }
 
+/** Leaves a job. It pays what it owes, today included, and remembers how you left. */
+function leaveJob(s: RunState, job: Job, note: string) {
+  const last = job.owed + (s.act === 1 && s.day >= job.startDay ? dayPay(s, job.listing) : 0)
+  s.cash += last
+  const was = s.apps.find((x) => x.listing.id === job.listing.id)
+  if (was) Object.assign(was, { status: 'declined', note })
+  changeRep(s, job.listing.company, -10)
+  const rest = jobsOf(s).filter((j) => j !== job)
+  s.job = rest[0] ?? null
+  s.sideJobs = rest.slice(1)
+  return last
+}
+
 export function nextDay(s: RunState) {
   // Free applications are for one day only.
   s.applyCredit = 0
   s.report = []
   s.quiet = 0
-  if (s.job && s.day >= s.job.startDay) {
-    s.job.owed += dayPay(s)
-    if ((s.day - s.job.startDay + 1) % 4 === 0) {
-      s.cash += s.job.owed
-      news(s, `Payday! $${s.job.owed} from ${COMPANY[s.job.listing.company].name}.`, true)
-      s.job.owed = 0
+  const working = workingJobs(s)
+  for (const job of working) {
+    job.owed += dayPay(s, job.listing)
+    if ((s.day - job.startDay + 1) % 4 === 0) {
+      s.cash += job.owed
+      news(s, `Payday! $${job.owed} from ${COMPANY[job.listing.company].name}.`, true)
+      job.owed = 0
     }
   }
+  const juggling = Math.max(0, working.length - 1) * JUGGLE.energy
   const food = foodCost(s)
   const hungry = s.cash < food
   s.cash = Math.max(0, s.cash - food)
-  s.energy = clamp(s.energy + Math.round((SLEEP + mod(s, 'sleep')) * multi(s, 'rest')) - (hungry ? 15 : 0) - (s.morale < 25 ? 8 : 0), 0, maxEnergy(s))
+  s.energy = clamp(s.energy + Math.round((SLEEP + mod(s, 'sleep')) * multi(s, 'rest')) - (hungry ? 15 : 0) - juggling - (s.morale < 25 ? 8 : 0), 0, maxEnergy(s))
   if (hungry) {
     s.morale = clamp(s.morale - 6)
     news(s, 'You were short on food money and slept badly. A gig would help.')
@@ -271,6 +287,13 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
     }
     case 'enterAct2':
       if (s.phase !== 'movein') return prev
+      if (a.job !== undefined) {
+        const all = jobsOf(s)
+        const main = all.find((j) => j.listing.id === a.job)
+        if (!main) return prev
+        s.job = main
+        s.sideJobs = all.filter((j) => j !== main)
+      }
       s.slots = 0
       enterAct2(s, s.apartments[0])
       return s
@@ -288,25 +311,30 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
     case 'acceptOffer': {
       const app = s.apps.find((x) => x.listing.id === a.listing && x.status === 'offer')
       if (!app || !(day || night)) return prev
-      const old = s.job
+      const old = a.quit === undefined ? undefined : jobsOf(s).find((j) => j.listing.id === a.quit)
+      if (a.quit !== undefined && !old) return prev
+      if (!old && s.job && !roomForJob(s)) return toast(s, `${maxJobs(s)} jobs is all a day can hold. Quit one first.`, 'bad'), s
+      const first = !s.job
+      const name = COMPANY[app.listing.company].name
+      const last = old ? leaveJob(s, old, 'You left for something better.') : 0
       app.status = 'hired'
       app.note = 'You work here'
-      s.job = { listing: app.listing, startDay: s.day + 1, owed: 0 }
+      const job = { listing: app.listing, startDay: s.day + 1, owed: 0 }
+      if (s.job) s.sideJobs.push(job)
+      else s.job = job
       milestone(s, 'hired')
-      const name = COMPANY[app.listing.company].name
-      if (old) {
-        // The old place pays what it owes, today included, and remembers how you left.
-        const last = old.owed + (s.day >= old.startDay ? dayPay(s, old.listing) : 0)
-        s.cash += last
-        const was = s.apps.find((x) => x.listing.id === old.listing.id)
-        if (was) Object.assign(was, { status: 'declined', note: 'You left for something better.' })
-        changeRep(s, old.listing.company, -10)
-        s.morale = clamp(s.morale + 8)
-        toast(s, `You quit ${COMPANY[old.listing.company].name}${last ? ` with $${last} of final pay` : ''}, and start at ${name} tomorrow for $${app.listing.pay} a day.`, 'good')
-        return s
-      }
-      s.morale = clamp(s.morale + 20)
-      toast(s, `You start tomorrow at ${name}. Work takes one day slot. Other offers stay open.`, 'good')
+      s.morale = clamp(s.morale + (first ? 20 : 8))
+      const n = jobsOf(s).length
+      toast(s, old ? `You quit ${COMPANY[old.listing.company].name}${last ? ` with $${last} of final pay` : ''}, and start at ${name} tomorrow for $${app.listing.pay} a day.`
+        : first ? `You start tomorrow at ${name}. Work takes one day slot. Other offers stay open.`
+          : `Job ${n} starts tomorrow. Mind the lanyards.`, 'good')
+      return s
+    }
+    case 'quitJob': {
+      const job = (s.act === 1 ? jobsOf(s) : s.sideJobs).find((j) => j.listing.id === a.listing)
+      if (!job || !(day || night)) return prev
+      const last = leaveJob(s, job, 'You quit.')
+      toast(s, `You quit ${COMPANY[job.listing.company].name}${last ? ` with $${last} of final pay` : ''}. Your slot is free again from ${s.act === 1 ? 'tomorrow' : 'next week'}.`)
       return s
     }
     case 'declineOffer': {

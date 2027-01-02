@@ -25,6 +25,13 @@ export interface SceneProps {
   /** You are up and about instead of sitting. */
   standing?: boolean
   asleep?: boolean
+  /** Stretched out on the couch. */
+  lounging?: boolean
+  /** Where you stand, if not in the usual spot, and how far you lean. */
+  spot?: number
+  lean?: number
+  /** Faces the other way. */
+  flip?: boolean
   weather?: Weather
   /** Things the room has collected. */
   notes?: number

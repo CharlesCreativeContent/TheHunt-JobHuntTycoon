@@ -1,5 +1,5 @@
 import { FRIEND } from '../../content'
-import { FRIEND_LOOK, lookFrom, Seated, Sleeping, Standing } from './Person'
+import { FRIEND_LOOK, lookFrom, Lounging, Seated, Sleeping, Standing } from './Person'
 import { Box, Frame, Lamp, Notes, Plant, Rug, Sofa, SofaArms, Window } from './parts'
 import type { SceneProps, View } from './Scene'
 
@@ -71,9 +71,10 @@ export function Home(p: SceneProps & { view: View }) {
         return <g transform="translate(150 184)"><Seated look={p.host ? lookFrom(p.host.look) : FRIEND_LOOK[f.id]} face={mood} item={mood === 'angry' || mood === 'skeptical' ? 'crossed' : night ? 'popcorn' : 'mug'} /></g>
       })()}
       {p.asleep ? <g transform={`translate(${sofa ? sofa.x + 8 : 100} ${sofa ? 186 : 188})`}><Sleeping look={p.look} w={sofa ? sofa.w - 12 : 200} /></g>
+        : p.lounging && sofa ? <g transform={`translate(${sofa.x + 8} 186)`}><Lounging look={p.look} face={face} item={p.item} /></g>
         : !p.standing && <g transform={`translate(${seat} 184)`}><Seated look={p.look} face={face} item={p.item} /></g>}
       {sofa && <SofaArms x={sofa.x} y={228} w={sofa.w} color={sofa.color} />}
-      {p.standing && <g transform={`translate(${couch ? 262 : 226} 256)`}><Standing look={p.look} face={face} item={p.item} /></g>}
+      {p.standing && <g transform={`translate(${p.spot ?? (couch ? 262 : 226)} 256) rotate(${p.lean ?? 0})${p.flip ? ' scale(-1 1)' : ''}`}><Standing look={p.look} face={face} item={p.item} /></g>}
       {couch && <><Box x={330} y={258} w={50} h={34} label="MUGS" />{p.savings !== undefined && <g transform="translate(355 224)"><ellipse rx="13" ry="3.500" fill="#1b1030" opacity=".2" /><path d="M-11-26h22v23q0 3-3 3h-16q-3 0-3-3Z" fill="#dff2f4" opacity=".6" /><rect x="-9.500" y={-2 - 22 * Math.min(1, p.savings)} width="19" height={22 * Math.min(1, p.savings)} rx="2" fill="#5fae6e" /><path d="M-11-26h22v23q0 3-3 3h-16q-3 0-3-3Z" fill="none" stroke="#fff" opacity=".7" strokeWidth="1.500" /><rect x="-12" y="-30" width="24" height="5" rx="2" fill="#e6a533" /></g>}</>}
     </>
   )

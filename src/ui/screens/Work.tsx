@@ -7,6 +7,7 @@ import { Avatar, BotAvatar } from '../scenes/Person'
 import { dispatch } from '../store'
 import { EveningCards } from './Life'
 import { SkillList } from './You'
+import { YourJobs } from './YourJobs'
 
 const signed = (n: number) => `${n > 0 ? '+' : ''}${Math.round(n)}`
 /** What team morale is, what it is doing to you, and where it is heading. */
@@ -74,6 +75,7 @@ export function Work({ run: s, go }: { run: RunState; go: (t: 'life') => void })
         <SkillList run={s} study />
         {c.members.length > 0 && <Team run={s} />}
         {quarter}{hop}{promo}
+        <YourJobs run={s} />
       </>
     )
   return (
@@ -107,6 +109,7 @@ export function Work({ run: s, go }: { run: RunState; go: (t: 'life') => void })
       )}
       {c.members.length > 0 && <Team run={s} />}
       {hop}{promo}
+      <YourJobs run={s} />
     </>
   )
 }

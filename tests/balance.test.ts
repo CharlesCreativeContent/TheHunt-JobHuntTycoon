@@ -10,7 +10,7 @@ test('random play never breaks the state or gets stuck', () => {
   for (let seed = 1; seed <= 40; seed++) {
     const r = { rng: seed }
     let s = E.newRun(E.newMeta(), pick(r, PATHS), 'otis', seed)
-    for (let i = 0; i < 1500 && s.phase !== 'ended'; i++) {
+    for (let i = 0; i < 2000 && s.phase !== 'ended'; i++) {
       s = E.reduce(s, randomAction(s, r))
       const numbers = [s.cash, s.energy, s.morale, s.patience, s.slots, s.career?.stress ?? 0, s.career?.standing ?? 0, ...Object.values(s.skills)]
       for (const n of numbers) if (!Number.isFinite(n) || n < 0) throw new Error(`seed ${seed}: bad number in ${JSON.stringify(numbers)}`)

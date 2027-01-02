@@ -1,5 +1,5 @@
 import { BOND, COMPANIES, COMPANY, DATES, DEVOTED, FAME, FRIEND, GEAR_BY_ID, HOBBY, HOBBY_LEVELS, HOBBY_ROOM, HOSTS, INTERESTS, NAMES, NETWORK, PARTNER, PARTNERS, POSTS } from '../content'
-import { ACT1_DAYS, clamp, fameOf, hobbyLevel, maxEnergy, milestone, mod, multi, news, stageOf, tally, toast } from './helpers'
+import { ACT1_DAYS, clamp, fameOf, hobbyLevel, maxEnergy, milestone, mod, multi, news, roomForJob, stageOf, tally, toast } from './helpers'
 import { makeListing } from './hiring'
 import { int, pick, roll, sample } from './rng'
 import { finish, spend } from './act1'
@@ -10,7 +10,7 @@ export const turnNo = (s: RunState) => (s.career ? ACT1_DAYS + s.career.week : s
 
 /** The couch comes in two months. At the end of the first one, somebody has to say yes to the second. */
 export const STAGE_DAY = 30
-export const STAY_PATIENCE = 45
+export const STAY_PATIENCE = 85
 export const FRIEND_TALKS = 3
 export const isFriend = (c: Contact) => c.talks >= FRIEND_TALKS
 export const hostKind = (c: Pick<Contact, 'interest'>) => HOSTS[INTERESTS[c.interest]?.kind] ?? HOSTS.living
@@ -55,7 +55,7 @@ export function lifeTurn(s: RunState) {
         c.hopOffer = pick(s, open).id
         news(s, `${COMPANY[c.hopOffer].name} wrote to you first. They want to talk about a bigger job.`)
       }
-    } else if (!s.job) {
+    } else if (!s.job || roomForJob(s)) {
       const l = makeListing(s, undefined, true)
       s.listings.push(l)
       news(s, `${COMPANY[l.company].name} wrote to you first. There is a listing with a referral on your board.`, true)
