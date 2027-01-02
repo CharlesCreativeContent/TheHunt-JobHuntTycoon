@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { COMPANY } from '../../content'
+import * as E from '../../engine'
 import type { NegotiationMove, RunState } from '../../engine'
 import { Count, Logo, money, Pips } from '../bits'
 import { Avatar } from '../scenes/Person'
@@ -20,7 +21,7 @@ export function Negotiation({ run: s }: { run: RunState }) {
   useEffect(() => { head.current?.focus() }, [])
   // Braces matter: some browsers return a promise here, and React would call it as a cleanup.
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [n.log.length])
-  const total = Math.max(3 + Math.floor(s.skills.talk / 3), n.patience)
+  const total = Math.max(E.talkPatience(s), n.patience)
   return (
     <main className="minigame corp interview negotiate">
       <header><Logo id={app.listing.company} /><div><h1 ref={head} tabIndex={-1}>The salary talk</h1><p>{COMPANY[app.listing.company].name}</p></div></header>

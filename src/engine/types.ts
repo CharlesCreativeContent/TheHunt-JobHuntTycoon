@@ -1,5 +1,7 @@
 // Every shape that is saved or passed around by the engine. No browser or React types here.
 
+import type { PostStyle } from '../content/life'
+
 export type PathId = 'tech' | 'business' | 'creative'
 export type SkillId =
   | 'talk' | 'grit'
@@ -131,12 +133,15 @@ export interface Guest {
   out?: Interest[]
   /** It was the wrong opener, and charm carried it. */
   saved?: boolean
+  /** The first try went wrong, and composure gave another. */
+  again?: boolean
 }
 export interface Networking {
   title: string
   social: number
   guests: Guest[]
   hints?: number
+  retry?: boolean
 }
 
 export type GameKind = 'bot' | 'room' | 'star' | 'skill' | 'group'
@@ -166,6 +171,8 @@ export interface InterviewState {
   hints?: number
   /** The rounds where charm turns a wrong answer into a right one. Decided before you sit down. */
   saves?: boolean[]
+  /** Composure gives one wrong answer another try. */
+  retry?: boolean
 }
 
 export type ChallengeGoal = 'apply' | 'study' | 'chat' | 'gig' | 'interviewWin'
@@ -399,7 +406,7 @@ export type Action =
   | { type: 'moveCouch'; contact: number | null }
   | { type: 'buyGear'; id: string }
   | { type: 'hobby'; id: string }
-  | { type: 'post'; style: 'advice' | 'story' | 'hot' }
+  | { type: 'post'; style: PostStyle }
   | { type: 'findDates' }
   | { type: 'askOut'; match: number }
   | { type: 'date'; idea: number }

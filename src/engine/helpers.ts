@@ -1,5 +1,6 @@
 import { BOND, BREAK, DEVOTED, FAME, FRIEND, GEAR_BY_ID, HOBBY, HOBBY_LEVELS, HOSTS, INTERESTS, LESSONS, PARTNER, MILESTONES, ROUTINES, SHIFT } from '../content'
-import { PATHS } from '../content/skills'
+import { MASTER, type Needs, SKILL_PERKS } from '../content/mastery'
+import { PATHS, pathSkills } from '../content/skills'
 import { ITEM } from '../economy/catalog'
 import { DRAFT } from './ai'
 import type { Effect, Job, Meta, ModKey, Mods, Multis, RunState, SkillId } from './types'
@@ -36,10 +37,17 @@ export const stageOf = (bond: number) => BOND.filter((b) => bond >= b.at).length
 const gear = (s: RunState) => s.gear.map((id) => GEAR_BY_ID[id]).filter((g) => g && (!g.act || g.act === s.act))
 export const hostMods = (s: RunState): Mods => (s.host ? (HOSTS[INTERESTS[s.host.interest]?.kind] ?? HOSTS.living).mods : FRIEND[s.friend]?.mods ?? {})
 
+/** Whether your skills open this, and whether this career could ever open it. */
+export const opened = (s: RunState, x: { needs?: Needs }) => !x.needs || s.skills[x.needs[0]] >= x.needs[1]
+export const inReach = (s: RunState, x: { needs?: Needs }) => !x.needs || pathSkills(s.path).includes(x.needs[0])
+const masteries = (s: RunState) => pathSkills(s.path).filter((k) => s.skills[k] >= MASTER).map((k) => SKILL_PERKS[k].ten)
+const fromSkills = (s: RunState, k: keyof Multis) => pathSkills(s.path).reduce((t, x) => t + (SKILL_PERKS[x].multi[k] ?? 0) * s.skills[x], 0) + masteries(s).reduce((t, m) => t + (m.multi?.[k] ?? 0), 0)
+
 /** Mods from the store, hobbies, followers, and a partner. */
 function lifeMod(s: RunState, k: ModKey) {
   let t = FAME[fameOf(s)].mods?.[k] ?? 0
   for (const g of gear(s)) t += g.mods?.[k] ?? 0
+  for (const m of masteries(s)) t += m.mods?.[k] ?? 0
   for (const id in s.hobbies) {
     const level = hobbyLevel(s, id)
     if (level >= 3) t += HOBBY[id].three.mods[k] ?? 0
@@ -54,6 +62,7 @@ function lifeMod(s: RunState, k: ModKey) {
 /** A multiplier. What one source gives adds up, and the sources multiply each other. */
 export const multi = Object.assign((s: RunState, k: keyof Multis) => multi.sources(s).reduce((t, x) => t * (1 + x.of(k)), 1), {
   sources: (s: RunState): { label: string; of: (k: keyof Multis) => number }[] => [
+    { label: 'Skills', of: (k) => fromSkills(s, k) },
     { label: 'Store', of: (k) => gear(s).reduce((t, g) => t + (g.multi?.[k] ?? 0), 0) },
     { label: 'Hobbies', of: (k) => Object.keys(s.hobbies).reduce((t, id) => t + (HOBBY[id].multi[k] ?? 0) * hobbyLevel(s, id), 0) },
     { label: 'Followers', of: (k) => FAME[fameOf(s)].multi[k] ?? 0 },

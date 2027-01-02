@@ -1,12 +1,12 @@
 import { COMPANIES, COMPANY, PATHS, ROUTINES } from '../content'
-import { addStudy, clamp, hasRoutine, MASTERY, mastered, mod, multi, news, routinePower } from './helpers'
+import { addStudy, clamp, hasRoutine, inReach, MASTERY, mastered, mod, multi, news, routinePower } from './helpers'
 import { makeListing, sendApplication } from './hiring'
 import { toInterview } from './outcome'
 import { pick } from './rng'
 import type { RunState } from './types'
 
 export const routineUnlocked = (s: RunState, id: string) => ROUTINES[id].act === s.act && ROUTINES[id].have(s) >= ROUTINES[id].need
-export const routinesFor = (act: 1 | 2) => Object.keys(ROUTINES).filter((id) => ROUTINES[id].act === act)
+export const routinesFor = (s: RunState) => Object.keys(ROUTINES).filter((id) => ROUTINES[id].act === s.act && inReach(s, ROUTINES[id]))
 
 /** One more day or week of everything that is on. */
 function practise(s: RunState) {

@@ -239,7 +239,7 @@ async function failAndReturn() {
 async function climb() {
   const s = base()
   s.job = { listing: { ...s.listings[0] }, startDay: 3, owed: 0 }
-  s.cash = 40000
+  s.cash = 60000
   const { page, click, shot, save, ctx, clear } = await open(PHONE, { run: s })
   await click(/Continue/)
   await click(/View apartments/)
@@ -546,7 +546,7 @@ async function withoutTouch(kind: 'keys' | 'pad') {
   // Play on to a job, a home, and the first week of Act 2, whatever comes up on the way.
   const s = base()
   for (const k in s.skills) s.skills[k as E.SkillId] = 9
-  s.cash = 40000
+  s.cash = 60000
   const app = E.sendApplication(s, { ...s.listings[0], company: 'crumbly' })
   Object.assign(app, { status: 'interview', round: 2, day: 10, lift: 8 })
   await page.evaluate((r) => localStorage.setItem('thehunt.run', JSON.stringify(r)), s)
@@ -846,6 +846,83 @@ async function socialHelp() {
   }
 }
 
+/** What skills open: the lists under You and Life, and second tries from composure. */
+async function skillPerks() {
+  for (const size of [PHONE, { width: 320, height: 568 }]) {
+    const settings = { guide: false, text: size.width < 350 ? 3 : 1, untimed: true }
+    const s = base()
+    Object.assign(s, { phase: 'night', slots: 4, cash: 5000, energy: 100 })
+    Object.assign(s.skills, { code: 5, data: 4, systems: 2, grit: 10, talk: 6 })
+    const { page, click, shot, save, ctx } = await open(size, { run: s, settings })
+    await click(/Continue/)
+    await click(/^You$/)
+    await page.locator('.skills summary').first().click()
+    await page.getByText(/Level 10, Mastery: Automated yourself/).waitFor()
+    await page.locator('.skills').first().scrollIntoViewIfNeeded()
+    await shot('perks-skills')
+    await click(/^Life$/)
+    await page.getByText('Needs Systems 3').scrollIntoViewIfNeeded()
+    await shot('perks-store')
+    await page.locator('.gear', { hasText: 'A very loud keyboard' }).getByRole('button').click()
+    assert.deepEqual((await save('run')).gear, ['keyboard'])
+    await page.getByText('Hobbies', { exact: true }).click()
+    await page.getByText('Needs Systems 5').scrollIntoViewIfNeeded()
+    await shot('perks-hobbies')
+    await page.getByText('Online', { exact: true }).click()
+    await click(/Show something you built/)
+    assert.ok((await save('run')).online.followers > s.online.followers)
+    await shot('perks-online')
+    await page.getByText('Partner', { exact: true }).click()
+    await click(/Look for a date/)
+    assert.equal((await save('run')).matches[0].kind, 'radio')
+    await shot('perks-partner')
+    await ctx.close()
+
+    for (const kind of ['room', 'group', 'star', 'skill'] as const) {
+      const t = base()
+      const app = E.sendApplication(t, { ...t.listings[0], company: 'crumbly' })
+      Object.assign(app, { status: 'interview', day: 10 })
+      t.interview = E.makeInterview(t, { type: 'job', listing: app.listing.id }, 'crumbly', 'Junior Developer', kind)
+      const n = t.interview.game.rounds.length
+      Object.assign(t.interview, { hints: 0, saves: Array(n).fill(false), retry: true })
+      t.phase = 'interview'
+      const x = await open(size, { run: t, settings })
+      await x.click(/Continue/)
+      await x.click('Sit down')
+      const round = t.interview.game.rounds[0]
+      if (kind === 'star') {
+        const text = (k: string) => (round as E.StarRound).cards.find((c) => c.part === k)!.text
+        for (const k of ['S', 'A', 'T', 'R']) await x.page.locator('.replies').getByText(text(k)).click()
+        await x.click('Tell the story')
+        assert.equal(await x.page.locator('.slots button').count(), 1)
+      } else {
+        const values = 'replies' in round ? round.replies.map((y) => ('value' in y ? y.value : E.scoreReply((round as E.RoomRound).mood, y.style))) : (round as E.QuizRound).options.map((_, i) => (i === (round as E.QuizRound).answer ? 1 : 0))
+        await x.page.locator('.replies button').nth(values.findIndex((v) => !v)).click()
+        await x.page.getByText(/one more try/).waitFor()
+        await x.shot(`perks-retry-${kind}`)
+        await x.page.locator('.replies button').nth(values.indexOf(1)).click()
+        await x.page.getByRole('button', { name: 'Next' }).waitFor()
+      }
+      await x.shot(`perks-after-${kind}`)
+      await x.ctx.close()
+    }
+    const p = base()
+    p.networkingDay = p.day
+    const q = E.reduce(p, { type: 'network' })
+    q.networking!.retry = true
+    const y = await open(size, { run: q, settings })
+    await y.click(/Continue/)
+    await y.click(/^Talk to/)
+    const g = q.networking!.guests[0]
+    await y.page.locator('.topics button').nth(g.topics.findIndex((k) => k !== g.interest)).click()
+    await y.page.getByText(/one more try/).waitFor()
+    await y.shot('perks-retry-event')
+    await y.page.locator('.topics button').nth(g.topics.indexOf(g.interest)).click()
+    assert.equal((await y.save('run')).contacts.length, 1)
+    await y.ctx.close()
+  }
+}
+
 /** Phones start sound paused. The first tap has to wake it, and an iPhone has to be told that this is a game with music. */
 async function sound() {
   const { page, click, shot, ctx } = await open(PHONE)
@@ -984,7 +1061,7 @@ async function requests() {
   }
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { requests, firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, hostBadge, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus, lifeOutside, secondMonth, manyJobs, sound, socialHelp }
+const SCENARIOS: Record<string, () => Promise<void>> = { requests, firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, hostBadge, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus, lifeOutside, secondMonth, manyJobs, sound, socialHelp, skillPerks }
 // Name some scenarios to run only those: npm run e2e -- climb firstRun
 const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
 // A few at a time. All at once starves a small machine, and screens stop drawing long enough for taps to time out.

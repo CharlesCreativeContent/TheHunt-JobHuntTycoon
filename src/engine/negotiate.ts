@@ -1,18 +1,19 @@
 import { COMPANY } from '../content'
 import { toast } from './helpers'
 import { rand } from './rng'
+import { talkPatience } from './social'
 import type { Application, NegotiationMove, RunState } from './types'
 
 const ASK: Partial<Record<NegotiationMove, number>> = { ask10: 0.1, ask20: 0.2, ask30: 0.3 }
 
 /** Opens salary talks on an offer. How they act hints at how much room there is. */
 export function openNegotiation(s: RunState, app: Application) {
-  const room = 0.07 + rand(s) * 0.25 + s.skills.talk * 0.008
+  const room = 0.07 + rand(s) * 0.25 + s.skills.talk * 0.008 + s.skills.grit * 0.006
   const base = app.listing.pay
   app.haggled = true
   s.negotiation = {
     listing: app.listing.id, base, offer: base, ceiling: Math.round(base * (1 + room)),
-    patience: 3 + Math.floor(s.skills.talk / 3), used: [], over: false, back: s.phase === 'night' ? 'night' : 'day',
+    patience: talkPatience(s), used: [], over: false, back: s.phase === 'night' ? 'night' : 'day',
     mood: room > 0.24 ? 'They say "we are flexible" before you ask. Twice.' : room > 0.15 ? 'They keep glancing at a second, longer sheet of paper.' : 'They open with "the budget is the budget".',
     log: [{ who: 'them', text: `We are thrilled to offer you $${base} a day.` }],
   }

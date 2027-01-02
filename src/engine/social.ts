@@ -40,3 +40,9 @@ export function ruleOut(values: number[], out: number[]) {
   values.forEach((v, i) => { if (v < 1 && !out.includes(i) && (worst < 0 || v < values[worst])) worst = i })
   return worst
 }
+
+/** The chance that composure gives you one more try, once in each interview or event. */
+export const RETRY = { each: 0.06 }
+export const retryChance = (s: RunState) => Math.min(1, s.skills.grit * RETRY.each)
+/** How much pushing the other side will take in salary talks. */
+export const talkPatience = (s: RunState) => 3 + Math.floor(s.skills.talk / 3) + Math.floor(s.skills.grit / 3)

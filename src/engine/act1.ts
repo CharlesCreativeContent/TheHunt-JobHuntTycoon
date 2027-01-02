@@ -8,7 +8,7 @@ import {
 } from './helpers'
 import { draw, interviewOpen, makeGame, makeInterview, makeListing, pickKind, replyChance, resumeMatch, sendApplication } from './hiring'
 import { jobsOf, JUGGLE, maxJobs, roomForJob, workingJobs } from './helpers'
-import { rollHints, saveChance } from './social'
+import { retryChance, rollHints, saveChance } from './social'
 import { negotiate, openNegotiation } from './negotiate'
 import { endRun, progressChallenge, reject, resolveInterview, toInterview } from './outcome'
 import { int, pick, roll, sample, shuffle } from './rng'
@@ -17,7 +17,7 @@ import { addContact, daySlots, makeShifts } from './run'
 import type { Action, Job, RunState } from './types'
 
 /** A typical deposit, with the first month, the last month, and a fee for the fee. The biggest dial for how hard the couch is. */
-export const DEPOSIT = 27000
+export const DEPOSIT = 31000
 /** Mornings with a big upgrade. Every other morning brings a small one. */
 export const BIG_DAYS = [1, 8, 16, 24, 31, 38, 46, 53]
 /** Energy from a night on a couch, before anything helps. */
@@ -363,7 +363,7 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
       const likes = draw(s, 'like', all, names.length)
       const tough = s.difficulty === 'tough'
       s.networking = {
-        title: pick(s, NETWORKING_TITLES), social: 3 + mod(s, 'social'), hints: rollHints(s),
+        title: pick(s, NETWORKING_TITLES), social: 3 + mod(s, 'social'), hints: rollHints(s), retry: roll(s, retryChance(s)),
         guests: names.map((name, i) => {
           const interest = likes[i]
           const close = sample(s, all.filter((x) => x !== interest && INTERESTS[x].kind === INTERESTS[interest].kind), tough ? 2 : 1)
@@ -380,7 +380,7 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
     }
     case 'chat': {
       const g = s.networking?.guests[a.guest]
-      if (!g || g.result || s.networking!.social <= 0 || !g.topics.includes(a.topic)) return prev
+      if (!g || g.result || s.networking!.social <= 0 || !g.topics.includes(a.topic) || g.out?.includes(a.topic)) return prev
       s.networking!.social--
       const right = a.topic === g.interest
       if (right || roll(s, saveChance(s))) {
@@ -391,6 +391,12 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
         changeRep(s, g.company, 3)
         s.counts.chat++
         progressChallenge(s, 'chat')
+      } else if (s.networking!.retry) {
+        // Composure: that one did not count.
+        s.networking!.retry = false
+        s.networking!.social++
+        g.again = true
+        g.out = [...(g.out ?? []), a.topic]
       } else {
         g.result = 'miss'
         const x = INTERESTS[g.interest].name.toLowerCase()

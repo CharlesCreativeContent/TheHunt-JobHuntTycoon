@@ -10,7 +10,7 @@ import { lessonStatus } from './meta'
 import type { Meta, RunState, SkillId } from './types'
 
 /** A routine you could set up tonight, if there is room for one. */
-export const nextRoutine = (s: RunState) => (s.slots > 0 && s.routines.active.length < routineSlots(s) ? routinesFor(s.act).find((id) => !s.routines.owned.includes(id) && routineUnlocked(s, id) && s.cash >= ROUTINES[id].cost) : undefined)
+export const nextRoutine = (s: RunState) => (s.slots > 0 && s.routines.active.length < routineSlots(s) ? routinesFor(s).find((id) => !s.routines.owned.includes(id) && routineUnlocked(s, id) && s.cash >= ROUTINES[id].cost) : undefined)
 
 /** One line on the most useful thing to do next. It also names the current bottleneck. */
 export function advice(s: RunState): string {

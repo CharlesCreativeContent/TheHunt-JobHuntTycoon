@@ -65,7 +65,7 @@ export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume'
   const interview = s.apps.find((a) => E.interviewOpen(s, a))
   const ahead = s.apps.find((a) => a.status === 'interview' && !a.prep)
   const ch = s.challenge
-  const routines = E.routinesFor(1).filter((id) => !s.routines.owned.includes(id) && E.routineUnlocked(s, id))
+  const routines = E.routinesFor(s).filter((id) => !s.routines.owned.includes(id) && E.routineUnlocked(s, id))
   const wait = s.networkingDay - s.day
   const looking = s.listings.length || !s.job
   return (
