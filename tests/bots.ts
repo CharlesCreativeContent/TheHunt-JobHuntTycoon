@@ -96,12 +96,21 @@ export function decide(s: RunState, st: Style, r: R): Action {
       return { type: 'moveCouch', contact: friends.length && (!stay || s.patience < 60) ? friends[0].id : null }
     }
     case 'movein': return { type: 'enterAct2' }
-    case 'interview': return { type: 'finishInterview', score: st.play[0] + rand(r) * (st.play[1] - st.play[0]) }
+    case 'interview': {
+      const iv = s.interview!
+      const n = iv.game.rounds.length
+      let miss = 1 - (st.play[0] + rand(r) * (st.play[1] - st.play[0]))
+      // A hint takes about half the doubt out of a round. Charm saves the ones that go wrong anyway.
+      miss *= 1 - Math.min(1, (iv.hints ?? 0) / n) * 0.5
+      miss *= 1 - (iv.saves ?? []).filter(Boolean).length / n
+      return { type: 'finishInterview', score: 1 - miss }
+    }
     case 'networking': {
       const i = s.networking!.guests.findIndex((g) => !g.result)
       if (i < 0 || s.networking!.social <= 0) return { type: 'leaveNetworking' }
       const g = s.networking!.guests[i]
-      return { type: 'chat', guest: i, topic: rand(r) < 0.5 + st.savvy * 0.45 ? g.interest : pick(r, g.topics) }
+      if (s.networking!.hints && (g.out?.length ?? 0) < 2) return { type: 'hint', guest: i }
+      return { type: 'chat', guest: i, topic: rand(r) < 0.5 + st.savvy * 0.45 ? g.interest : pick(r, g.topics.filter((t) => !g.out?.includes(t))) }
     }
   }
   const gig = (): Action => {
@@ -247,7 +256,7 @@ export function randomAction(s: RunState, r: R): Action {
     { type: 'browse' }, { type: 'apply', listing: l }, { type: 'gig' }, { type: 'applyBest' }, { type: 'toggleDrafting' }, { type: 'prep', listing: app }, { type: 'finishDrill', right: rand(r) < 0.5 }, { type: 'viewApartments' }, { type: 'signLease', apartment: s.apartments[0]?.id ?? 0 }, { type: 'enterAct2' },
     { type: 'startInterview', listing: app }, { type: 'finishInterview', score: rand(r) }, { type: 'acceptOffer', listing: app }, { type: 'acceptOffer', listing: app, quit: s.job?.listing.id }, { type: 'quitJob', listing: s.sideJobs[0]?.listing.id ?? s.job?.listing.id ?? 0 }, { type: 'declineOffer', listing: app }, { type: 'haggle', listing: app },
     { type: 'negotiate', move: pick(r, ['quiet', 'evidence', 'ask10', 'ask20', 'ask30', 'done'] as const) }, { type: 'finishStory', choice: Math.floor(rand(r) * 2) }, { type: 'rival', move: pick(r, ['befriend', 'compete'] as const) }, { type: 'chooseGoal', index: Math.floor(rand(r) * 3) },
-    { type: 'network' }, { type: 'chat', guest: g, topic: s.networking?.guests[g].topics[Math.floor(rand(r) * 3)] ?? 'music' }, { type: 'leaveNetworking' },
+    { type: 'network' }, { type: 'chat', guest: g, topic: s.networking?.guests[g].topics[Math.floor(rand(r) * 3)] ?? 'music' }, { type: 'leaveNetworking' }, { type: 'hint', guest: g },
     { type: 'study', skill, deep: rand(r) < 0.5 }, { type: 'saveResume', ...bestResume(s, rand(r) < 0.5) }, { type: 'message', contact: s.contacts[0]?.id ?? 0 }, { type: 'chores' }, { type: 'rest' },
     { type: 'installRoutine', id: pick(r, Object.keys(ROUTINES)) }, { type: 'toggleRoutine', id: pick(r, Object.keys(ROUTINES)) },
     { type: 'answerChallenge', accept: rand(r) < 0.7 }, { type: 'pickProject', index: 0 }, { type: 'work' }, { type: 'politics' }, { type: 'mentor' }, { type: 'toggleDelegate' },

@@ -24,7 +24,7 @@ function Multipliers({ run: s }: { run: RunState }) {
     <section className="multis">
       <h2>Your multipliers</h2>
       <div className="multi-row">{keys.map((k) => { const x = E.multi(s, k); return <button key={k} className={x > 1.001 ? 'on' : ''} aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}><Icon name={MULTIPLIERS[k].icon} size={18} /><b>{times(x)}</b><span>{MULTIPLIERS[k].name}</span></button> })}</div>
-      {open ? <p className="fine" role="status">{MULTIPLIERS[open].text[s.act - 1]}. {parts.length ? parts.map((p) => `${p.label} ${times(1 + p.value)}`).join(', ') + (parts.length > 1 ? '. They multiply each other.' : '.') : 'Nothing adds to it yet.'}</p>
+      {open ? <p className="fine" role="status">{MULTIPLIERS[open].text[s.act - 1]}. {parts.length ? parts.map((p) => `${p.label} ${times(1 + p.value)}`).join(', ') + (parts.length > 1 ? '. They multiply each other.' : '.') : 'Nothing adds to it yet.'}{open === 'charm' && E.saveChance(s) > 0 && ` Right now it saves ${pct(E.saveChance(s))} of wrong answers.`}</p>
         : <p className="fine">The store, hobbies, followers, and a partner multiply each other. Tap one to see why.</p>}
     </section>
   )
@@ -78,11 +78,13 @@ function Hobbies({ run: s }: { run: RunState }) {
   )
 }
 
+const pct = (n: number) => `${Math.round(n * 100)}%`
 function Online({ run: s }: { run: RunState }) {
   const night = s.phase === 'night'
   const tier = E.fameOf(s)
   const next = FAME[tier + 1]
   const done = s.online.posted === E.turnNo(s)
+  const odds = E.postOdds(s, 'story')
   return (
     <section>
       <h2>{NETWORK} <small>{count(s.online.followers)} followers</small></h2>
@@ -91,7 +93,8 @@ function Online({ run: s }: { run: RunState }) {
         <h3>{FAME[tier].name}</h3><p>{FAME[tier].text}</p>
         {next && <><Meter key={tier} label={`Next: ${next.name}`} value={s.online.followers - FAME[tier].at} max={next.at - FAME[tier].at} tone="violet" /><p className="fine">At {count(next.at)}: {next.text}</p></>}
       </article>
-      <div className="choices">{(Object.keys(POSTS) as PostStyle[]).map((k) => <button key={k} disabled={!night || done} aria-disabled={s.slots <= 0} onClick={() => dispatch({ type: 'post', style: k })}><b>{POSTS[k].name}</b><span>{POSTS[k].text}</span></button>)}</div>
+      <div className="choices">{(Object.keys(POSTS) as PostStyle[]).map((k) => <button key={k} disabled={!night || done} aria-disabled={s.slots <= 0} onClick={() => dispatch({ type: 'post', style: k })}><b>{POSTS[k].name}</b><span>{POSTS[k].text.replace('{p}', pct(E.postOdds(s, k).total))}</span></button>)}</div>
+      <p className="fine">{odds.fame || odds.charm ? `Your odds: ${[odds.fame && `+${pct(odds.fame)} from your following`, odds.charm && `+${pct(odds.charm)} from charm`].filter(Boolean).join(' and ')}.` : 'Your odds get better with more followers and more charm.'}</p>
       {(!night || done) && <p className="fine">{done && night ? 'Posted. The algorithm ignores a second one.' : 'You post in the evening, like everyone.'}</p>}
     </section>
   )

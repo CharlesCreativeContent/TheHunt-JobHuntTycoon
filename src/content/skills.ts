@@ -1,7 +1,7 @@
 import type { PathId, SkillId, Tone, Trait } from '../engine/types'
 
 export const SKILLS: Record<SkillId, { name: string; blurb: string }> = {
-  talk: { name: 'People', blurb: 'Interviews, politics, asking for more money' },
+  talk: { name: 'People', blurb: 'Interviews, hints, asking for more money' },
   grit: { name: 'Composure', blurb: 'Softens rejection and work stress' },
   code: { name: 'Coding', blurb: 'Making computers do what you meant' },
   data: { name: 'Data', blurb: 'Turning a mess into a chart' },

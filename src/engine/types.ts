@@ -127,11 +127,16 @@ export interface Guest {
   result: null | 'hit' | 'miss'
   /** How it went, in words. */
   reply?: string
+  /** Openers a hint has ruled out. */
+  out?: Interest[]
+  /** It was the wrong opener, and charm carried it. */
+  saved?: boolean
 }
 export interface Networking {
   title: string
   social: number
   guests: Guest[]
+  hints?: number
 }
 
 export type GameKind = 'bot' | 'room' | 'star' | 'skill' | 'group'
@@ -157,6 +162,10 @@ export interface InterviewState {
   title: string
   interviewer: string
   game: MiniGame
+  /** Wrong answers you can rule out, from People skill. */
+  hints?: number
+  /** The rounds where charm turns a wrong answer into a right one. Decided before you sit down. */
+  saves?: boolean[]
 }
 
 export type ChallengeGoal = 'apply' | 'study' | 'chat' | 'gig' | 'interviewWin'
@@ -354,6 +363,7 @@ export type Action =
   | { type: 'viewApartments' }
   | { type: 'signLease'; apartment: number }
   /** `job` is the listing to build a career on. The others carry on as side jobs. */
+  | { type: 'hint'; guest: number }
   | { type: 'enterAct2'; job?: number }
   | { type: 'quitJob'; listing: number }
   | { type: 'startInterview'; listing: number }

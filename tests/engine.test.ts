@@ -697,6 +697,68 @@ describe('the second round of player requests', () => {
     const s = atDay()
     expect([84.9, 85].map((patience) => E.couches({ ...s, patience }).stay)).toEqual([false, true])
   })
+  test('followers and charm raise the odds of a post, up to a limit', () => {
+    const s = atDay()
+    expect(E.postOdds(s, 'hot').total).toBe(0.45)
+    const known = { ...s, online: { followers: 1600, posted: 0 } }
+    const odds = E.postOdds(known, 'hot')
+    expect([odds.fame, odds.charm]).toEqual([expect.closeTo(0.12), expect.closeTo(0.05)])
+    expect(odds.total).toBeCloseTo(0.62)
+    // The same following with more charm does better.
+    expect(E.postOdds({ ...known, gear: ['cards'] }, 'hot').total).toBeGreaterThan(odds.total)
+    expect(E.postOdds({ ...known, gear: ['cards', 'watch', 'horseshoe'], hobbies: { guitar: 15, improv: 15 }, online: { followers: 30000, posted: 0 } }, 'hot').total).toBe(0.7)
+    expect(E.postOdds(s, 'advice').total).toBe(1)
+  })
+  test('People skill gives hints: a chance at first, one at level 5, two at level 10, and double off Tough', () => {
+    const count = (talk: number, difficulty: E.Difficulty) => {
+      const got = Array.from({ length: 400 }, (_, i) => E.rollHints({ ...atDay(), rng: i * 7919 + 1, difficulty, skills: { ...atDay().skills, talk } }))
+      return { all: [...new Set(got)].sort(), often: got.filter((x) => x === Math.max(...got)).length / got.length }
+    }
+    expect(count(0, 'tough').all).toEqual([0])
+    expect(count(5, 'tough').all).toEqual([1])
+    expect(count(10, 'tough').all).toEqual([2])
+    expect(count(5, 'standard').all).toEqual([2])
+    expect(count(10, 'gentle').all).toEqual([4])
+    const some = count(2, 'tough')
+    expect(some.all).toEqual([0, 1])
+    expect(some.often).toBeGreaterThan(0.3)
+    expect(some.often).toBeLessThan(0.5)
+    expect(count(7, 'standard').all).toEqual([2, 4])
+  })
+  test('a hint rules out the worst answer, and never the best one', () => {
+    expect(E.ruleOut([0.5, 1, 0], [])).toBe(2)
+    expect(E.ruleOut([0.5, 1, 0], [2])).toBe(0)
+    expect(E.ruleOut([0.5, 1, 0], [2, 0])).toBe(-1)
+  })
+  test('charm can save a wrong answer, at events and in interviews', () => {
+    const party = (seed: number, charm: boolean) => {
+      const s = { ...atDay(), rng: seed, gear: charm ? ['cards', 'watch', 'horseshoe'] : [] }
+      s.networkingDay = s.day
+      const t = E.reduce(s, { type: 'network' })
+      const g = t.networking!.guests[0]
+      return E.reduce(t, { type: 'chat', guest: 0, topic: g.topics.find((x) => x !== g.interest)! })
+    }
+    const plain = Array.from({ length: 200 }, (_, i) => party(i * 31 + 7, false))
+    expect(plain.every((s) => s.networking!.guests[0].result === 'miss')).toBe(true)
+    const charming = Array.from({ length: 200 }, (_, i) => party(i * 31 + 7, true))
+    const saved = charming.filter((s) => s.networking!.guests[0].saved)
+    expect(saved.length / 200).toBeCloseTo(E.saveChance(charming[0]), 0)
+    expect(saved.length).toBeGreaterThan(20)
+    expect(saved.every((s) => s.networking!.guests[0].result === 'hit' && s.contacts.length === 1)).toBe(true)
+    const s = atDay()
+    expect(E.makeInterview(s, { type: 'promotion' }, 'zest', '', 'skill').saves).toEqual([false, false, false])
+    expect(E.saveChance({ ...s, gear: ['cards', 'watch', 'horseshoe'], hobbies: { guitar: 15, improv: 15 }, online: { followers: 30000, posted: 0 } })).toBe(0.4)
+  })
+  test('a hint at an event rules out a wrong opener', () => {
+    const s = { ...atDay(), skills: { ...atDay().skills, talk: 10 } }
+    s.networkingDay = s.day
+    let t = E.reduce(s, { type: 'network' })
+    expect(t.networking!.hints).toBe(4)
+    for (let i = 0; i < 4; i++) t = E.reduce(t, { type: 'hint', guest: 0 })
+    const g = t.networking!.guests[0]
+    // Three wrong ones to rule out, so the fourth hint is not spent.
+    expect([g.out!.length, g.out!.includes(g.interest), t.networking!.hints]).toEqual([3, false, 1])
+  })
   test('every owned room gives a bonus from the next morning, except on a daily couch', () => {
     for (const t of CATALOG.filter((x) => x.theme && x.id !== CATALOG[0].id)) { expect(t.perk).toBeTruthy(); expect(Object.keys(t.mods!).length).toBeGreaterThan(0) }
     const s = night(atDay())

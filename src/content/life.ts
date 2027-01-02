@@ -6,7 +6,7 @@ import type { Mods, Multis } from '../engine/types'
 export const MULTIPLIERS: Record<keyof Multis, { name: string; icon: string; text: [string, string]; act?: 2 }> = {
   pay: { name: 'Pay', icon: 'bolt', text: ['Gigs and wages', 'Your weekly pay'] },
   study: { name: 'Study', icon: 'book', text: ['Progress from studying', 'Progress from studying'] },
-  charm: { name: 'Charm', icon: 'chat', text: ['Chance of a reply', 'Standing from coffee with a boss'] },
+  charm: { name: 'Charm', icon: 'chat', text: ['Chance of a reply, odds online, and a chance to save a wrong answer', 'Standing from coffee with a boss, odds online, and a chance to save a wrong answer'] },
   rest: { name: 'Rest', icon: 'moon', text: ['Energy from sleep and rest', 'Stress you lose on evenings off'] },
   work: { name: 'Work', icon: 'case', text: ['Project progress, once you have moved out', 'Project progress'], act: 2 },
 }
@@ -61,10 +61,10 @@ export const FAME: { at: number; name: string; multi: Multis; text: string; mods
 ]
 /** Followers from a post are `base` plus a `share` of the ones you have. */
 export type PostStyle = 'advice' | 'story' | 'hot'
-export const POSTS: Record<PostStyle, { name: string; text: string; chance: number; win: [base: number, share: number]; lose: [base: number, share: number]; good: string[]; bad: string[] }> = {
-  advice: { name: 'Share five tips', text: 'Safe. Always a few new followers', chance: 1, win: [16, 0.07], lose: [0, 0], good: ['"5 Things Moving Boxes Taught Me About Leadership." Number four was also boxes.', 'Somebody commented "This." Somebody else commented "So much this."', 'Your tips have been saved by people who will never read them.'], bad: [] },
-  story: { name: 'Tell a humble story', text: '60% chance it travels', chance: 0.6, win: [34, 0.13], lose: [5, 0.01], good: ['"I gave my umbrella to a stranger. He was the CEO of Umbrella." It is everywhere.', 'Three strangers cried in the replies. One was a brand.', 'Your story about the vending machine has been translated into Dutch.'], bad: ['The story had no CEO in it. Nobody knew what to do.', 'Your aunt liked it. She always does.'] },
-  hot: { name: 'Post a hot take', text: '45% chance it explodes. If not, people leave', chance: 0.45, win: [60, 0.35], lose: [0, -0.12], good: ['"Meetings are just group naps." Half the internet agrees loudly.', 'You are being argued about in two languages. This is good, apparently.', 'A man with a microphone has made a twenty-minute video about your post.'], bad: ['You are the main character today. You do not want to be.', 'You have explained what you meant eleven times. It is worse now.'] },
+export const POSTS: Record<PostStyle, { name: string; /** `{p}` is the chance right now. */ text: string; chance: number; /** As good as the odds get. */ best: number; win: [base: number, share: number]; lose: [base: number, share: number]; good: string[]; bad: string[] }> = {
+  advice: { name: 'Share five tips', text: 'Safe. Always a few new followers', chance: 1, best: 1, win: [16, 0.07], lose: [0, 0], good: ['"5 Things Moving Boxes Taught Me About Leadership." Number four was also boxes.', 'Somebody commented "This." Somebody else commented "So much this."', 'Your tips have been saved by people who will never read them.'], bad: [] },
+  story: { name: 'Tell a humble story', text: '{p} chance it travels', chance: 0.6, best: 0.95, win: [34, 0.13], lose: [5, 0.01], good: ['"I gave my umbrella to a stranger. He was the CEO of Umbrella." It is everywhere.', 'Three strangers cried in the replies. One was a brand.', 'Your story about the vending machine has been translated into Dutch.'], bad: ['The story had no CEO in it. Nobody knew what to do.', 'Your aunt liked it. She always does.'] },
+  hot: { name: 'Post a hot take', text: '{p} chance it explodes. If not, people leave', chance: 0.45, best: 0.7, win: [60, 0.35], lose: [0, -0.12], good: ['"Meetings are just group naps." Half the internet agrees loudly.', 'You are being argued about in two languages. This is good, apparently.', 'A man with a microphone has made a twenty-minute video about your post.'], bad: ['You are the main character today. You do not want to be.', 'You have explained what you meant eleven times. It is worse now.'] },
 }
 
 /** Dates needed for each stage. Every stage adds `multi` again. */
@@ -99,3 +99,10 @@ export const HOSTS: Record<string, { home: string; perk: string; mods: Mods; rug
   play: { home: 'a flat with one couch and four controllers', perk: 'Good company: morale +4 every morning', mods: { dayMorale: 4 }, rug: '#c95f8a', couch: '#4a6fa5' },
   stage: { home: 'an attic above a small theater', perk: 'Runs your lines with you: +6 on every interview', mods: { interview: 6 }, rug: '#b8483e', couch: '#7a3148' },
 }
+
+/** When charm carries a wrong opener. `{x}` is what they really like. */
+export const CHARMED = [
+  'Wrong topic entirely. They laughed so hard that they told you about {x} instead.',
+  'You had it wrong, and somehow that was charming. It was {x}, they said, and kept talking.',
+  '"Nobody has ever guessed that before." You are friends now. It was {x}.',
+]

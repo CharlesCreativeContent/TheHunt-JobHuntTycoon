@@ -2,6 +2,7 @@ import { BOT_INTERVIEWERS, BOT_TELLS, GHOST_BLURBS, GROUP, HARD, BLURBS, BULLET,
 import { AI_BAR, DRAFT, GHOST_SHARE, SCREENER } from './ai'
 import { changeRep, clamp, milestone, mod, multi } from './helpers'
 import { makeDrill } from './drills'
+import { rollHints, saveChance } from './social'
 import { int, pick, roll, sample, shuffle } from './rng'
 import type { Application, GameKind, InterviewState, Listing, MiniGame, PathId, RunState, Style } from './types'
 
@@ -178,7 +179,10 @@ export const scoreReply = (mood: string, style: Style) => (MOODS[mood].best === 
 export const scoreStar = (order: string[]) => ['S', 'T', 'A', 'R'].filter((p, i) => order[i] === p).length / 4
 
 export function makeInterview(s: RunState, target: InterviewState['target'], company: string, title: string, kind: GameKind, game?: MiniGame): InterviewState {
-  return { target, company, title, interviewer: pick(s, (game?.kind ?? kind) === 'bot' ? BOT_INTERVIEWERS : INTERVIEWERS), game: game ?? makeGame(s, kind, s.path) }
+  const interviewer = pick(s, (game?.kind ?? kind) === 'bot' ? BOT_INTERVIEWERS : INTERVIEWERS)
+  const played = game ?? makeGame(s, kind, s.path)
+  const luck = saveChance(s)
+  return { target, company, title, interviewer, game: played, hints: rollHints(s), saves: played.rounds.map(() => roll(s, luck)) }
 }
 
 /** First rounds read the room, or the bot in New Game+. Finals ask for a story or test the work. */

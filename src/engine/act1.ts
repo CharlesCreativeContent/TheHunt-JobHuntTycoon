@@ -1,4 +1,4 @@
-import { APARTMENTS, CATCH_UPS, CHALLENGES, COMPANIES, COMPANY, INTERESTS, MISSES, NAMES, NETWORKING_TITLES, RECRUITERS, ROUTINES, SHIFT, SKILLS } from '../content'
+import { APARTMENTS, CATCH_UPS, CHALLENGES, CHARMED, COMPANIES, COMPANY, INTERESTS, MISSES, NAMES, NETWORKING_TITLES, RECRUITERS, ROUTINES, SHIFT, SKILLS } from '../content'
 import { sendable } from './ai'
 import { couches, isFriend, lifeTurn, STAGE_DAY, FRIEND_TALKS, hostName } from './life'
 import { enterAct2, weekSlots } from './act2'
@@ -8,6 +8,7 @@ import {
 } from './helpers'
 import { draw, interviewOpen, makeGame, makeInterview, makeListing, pickKind, replyChance, resumeMatch, sendApplication } from './hiring'
 import { jobsOf, JUGGLE, maxJobs, roomForJob, workingJobs } from './helpers'
+import { rollHints, saveChance } from './social'
 import { negotiate, openNegotiation } from './negotiate'
 import { endRun, progressChallenge, reject, resolveInterview, toInterview } from './outcome'
 import { int, pick, roll, sample, shuffle } from './rng'
@@ -16,7 +17,7 @@ import { addContact, daySlots, makeShifts } from './run'
 import type { Action, Job, RunState } from './types'
 
 /** A typical deposit, with the first month, the last month, and a fee for the fee. The biggest dial for how hard the couch is. */
-export const DEPOSIT = 25000
+export const DEPOSIT = 27000
 /** Mornings with a big upgrade. Every other morning brings a small one. */
 export const BIG_DAYS = [1, 8, 16, 24, 31, 38, 46, 53]
 /** Energy from a night on a couch, before anything helps. */
@@ -362,7 +363,7 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
       const likes = draw(s, 'like', all, names.length)
       const tough = s.difficulty === 'tough'
       s.networking = {
-        title: pick(s, NETWORKING_TITLES), social: 3 + mod(s, 'social'),
+        title: pick(s, NETWORKING_TITLES), social: 3 + mod(s, 'social'), hints: rollHints(s),
         guests: names.map((name, i) => {
           const interest = likes[i]
           const close = sample(s, all.filter((x) => x !== interest && INTERESTS[x].kind === INTERESTS[interest].kind), tough ? 2 : 1)
@@ -381,9 +382,11 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
       const g = s.networking?.guests[a.guest]
       if (!g || g.result || s.networking!.social <= 0 || !g.topics.includes(a.topic)) return prev
       s.networking!.social--
-      if (a.topic === g.interest) {
+      const right = a.topic === g.interest
+      if (right || roll(s, saveChance(s))) {
         g.result = 'hit'
-        g.reply = pick(s, INTERESTS[g.interest].wins)
+        if (!right) g.saved = true
+        g.reply = right ? pick(s, INTERESTS[g.interest].wins) : pick(s, CHARMED).replace('{x}', INTERESTS[g.interest].name.toLowerCase())
         addContact(s, 1 + mod(s, 'warmContacts'), g)
         changeRep(s, g.company, 3)
         s.counts.chat++
@@ -394,6 +397,19 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
         g.reply = draw(s, 'miss', MISSES, 1)[0].replace('{x}', x).replace('{X}', x[0].toUpperCase() + x.slice(1))
         s.morale = clamp(s.morale - 2)
       }
+      return s
+    }
+    case 'hint': {
+      const n = s.networking
+      const g = n?.guests[a.guest]
+      if (!n?.hints || !g || g.result || n.social <= 0) return prev
+      const out = g.out ?? []
+      const wrong = g.topics.filter((t) => t !== g.interest && !out.includes(t))
+      if (!wrong.length) return prev
+      n.hints--
+      // The one furthest from the truth goes first.
+      const far = wrong.filter((t) => INTERESTS[t].kind !== INTERESTS[g.interest].kind)
+      g.out = [...out, (far.length ? far : wrong)[0]]
       return s
     }
     case 'leaveNetworking': {

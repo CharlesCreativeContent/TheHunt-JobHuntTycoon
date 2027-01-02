@@ -74,3 +74,5 @@ blockquote { background: #dcebe8; border-radius: 18px 18px 18px 4px; padding: 12
 .listing .row + .corp-btn { margin-top: 8px; }
 .listing.live .row { flex-wrap: wrap; } .listing.live .row .corp-btn { flex: 1 1 auto; }
 .sound-test { display: grid; gap: 8px; margin-top: 8px; }
+.hint { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 8px 14px; border-radius: 12px; border: 2px dashed currentColor; background: none; color: #2553d8; font-weight: 700; } .party .hint { color: #ffd166; }
+.replies .saved { border-color: #a8791a; background: #fff1cc; } .replies .out, .topics .out { opacity: .45; text-decoration: line-through; }

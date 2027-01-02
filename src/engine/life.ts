@@ -1,6 +1,7 @@
 import { BOND, COMPANIES, COMPANY, DATES, DEVOTED, FAME, FRIEND, GEAR_BY_ID, HOBBY, HOBBY_LEVELS, HOBBY_ROOM, HOSTS, INTERESTS, NAMES, NETWORK, PARTNER, PARTNERS, POSTS } from '../content'
 import { ACT1_DAYS, clamp, fameOf, hobbyLevel, maxEnergy, milestone, mod, multi, news, roomForJob, stageOf, tally, toast } from './helpers'
 import { makeListing } from './hiring'
+import { postOdds } from './social'
 import { int, pick, roll, sample } from './rng'
 import { finish, spend } from './act1'
 import type { Action, Contact, Multis, RunState } from './types'
@@ -126,7 +127,7 @@ export function reduceLife(prev: RunState, s: RunState, a: Action): RunState | n
       if (!p || !night || s.online.posted === turnNo(s) || !spend(s, COSTS.post)) return finish(prev, s)
       s.online.posted = turnNo(s)
       const before = fameOf(s)
-      const won = roll(s, p.chance)
+      const won = roll(s, postOdds(s, a.style).total)
       const [base, share] = won ? p.win : p.lose
       const gain = Math.round((base + s.online.followers * share) * (won ? (1 + s.skills.talk * 0.02) * (c ? 2 : 1) : 1))
       s.online.followers = Math.max(0, s.online.followers + gain)

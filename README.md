@@ -25,6 +25,7 @@ npm run dev
 - **Day and night.** Four slots by day and four by night. Each job takes one day slot, and you can hold several at once, even after you move out. Act 2 turns days into weeks. Every morning brings an upgrade to choose, and every evening an encounter.
 - **Two months.** After day 30 you stay if your friend's patience is 85 or more, or move in with a contact you wrote to on three evenings. Each host has their own perk.
 - **Multipliers.** The store, three hobbies, followers on Thrilled, and a partner all multiply pay, study, charm, rest, and work, and each other. They also unlock extra slots and special powers.
+- **People skill and charm.** People skill gives hints that rule out wrong answers in interviews and at events. Charm can save a wrong answer, and both followers and charm raise the odds of a post.
 - **Bottleneck to automation.** Do a chore by hand often enough and it can become a routine, in both acts. Routine slots are limited, routines change only at night, and one that runs for six days or weeks gets half as strong again.
 - **Run, fail, learn.** The first run is rarely enough. Experience buys permanent Life Lessons for the next couch, and each friend has a three-part story that ends in a lasting perk.
 - **The climb.** Projects, a rival at every level, quarterly goals, a team whose morale helps or hurts you, and layoffs you can see coming.
@@ -65,6 +66,7 @@ The main dials are:
 - `DEPOSIT` in `engine/act1.ts`: what a first home costs
 - `BAR`, `PILE`, `PLAY_POINTS`, `PREP_POINTS`, and `PRACTICE` in `engine/hiring.ts`: replies and interviews
 - `BIG_DAYS` in `engine/act1.ts` and `content/upgrades.ts`: which mornings bring a big upgrade, and what the everyday ones give
+- `CHARM`, `FAME_ODDS`, and `HINT_LEVELS` in `engine/social.ts`: saved answers, post odds, and hints
 - `JUGGLE` and `maxJobs` in `engine/helpers.ts`: what extra jobs cost, and how many fit in a day
 - `STAGE_DAY`, `STAY_PATIENCE`, and `FRIEND_TALKS` in `engine/life.ts`: what a second month takes
 - `GEAR`, `HOBBIES`, `FAME`, `POSTS`, `PARTNERS`, and `HOSTS` in `content/life.ts`: every multiplier and power. `multi` in `engine/helpers.ts` adds them up

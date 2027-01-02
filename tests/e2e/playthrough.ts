@@ -239,7 +239,7 @@ async function failAndReturn() {
 async function climb() {
   const s = base()
   s.job = { listing: { ...s.listings[0] }, startDay: 3, owed: 0 }
-  s.cash = 30000
+  s.cash = 40000
   const { page, click, shot, save, ctx, clear } = await open(PHONE, { run: s })
   await click(/Continue/)
   await click(/View apartments/)
@@ -546,7 +546,7 @@ async function withoutTouch(kind: 'keys' | 'pad') {
   // Play on to a job, a home, and the first week of Act 2, whatever comes up on the way.
   const s = base()
   for (const k in s.skills) s.skills[k as E.SkillId] = 9
-  s.cash = 30000
+  s.cash = 40000
   const app = E.sendApplication(s, { ...s.listings[0], company: 'crumbly' })
   Object.assign(app, { status: 'interview', round: 2, day: 10, lift: 8 })
   await page.evaluate((r) => localStorage.setItem('thehunt.run', JSON.stringify(r)), s)
@@ -789,6 +789,63 @@ async function otherSizes() {
   }
 }
 
+/** Hints from People skill and saves from charm, in every kind of interview and at an event. */
+async function socialHelp() {
+  for (const size of [PHONE, { width: 320, height: 568 }]) {
+    const settings = { guide: false, text: size.width < 350 ? 3 : 1, untimed: true }
+    for (const kind of ['room', 'bot', 'group', 'star', 'skill'] as const) {
+      const s = base()
+      s.gear = ['cards']
+      const app = E.sendApplication(s, { ...s.listings[0], company: 'crumbly' })
+      Object.assign(app, { status: 'interview', day: 10 })
+      s.interview = E.makeInterview(s, { type: 'job', listing: app.listing.id }, 'crumbly', 'Junior Developer', kind)
+      const n = s.interview.game.rounds.length
+      Object.assign(s.interview, { hints: 2, saves: Array(n).fill(true) })
+      s.phase = 'interview'
+      const { page, click, shot, ctx } = await open(size, { run: s, settings })
+      await click(/Continue/)
+      await page.getByText('People skill: 2 hints').waitFor()
+      await shot(`help-${kind}-intro`)
+      await click('Sit down')
+      const hint = page.getByRole('button', { name: kind === 'star' ? /^Place the next card/ : /^Rule one out/ })
+      await hint.click()
+      if (kind === 'star') assert.equal(await page.locator('.slots button').count(), 1)
+      else assert.equal(await page.locator('.replies .out').count(), 1)
+      await shot(`help-${kind}-hint`)
+      // Then get it wrong on purpose.
+      const round = s.interview.game.rounds[0]
+      if (kind === 'star') {
+        for (let i = 0; i < 3; i++) await page.locator('.replies button').last().click()
+        const order = await page.locator('.slots button').allTextContents()
+        const right = ['S', 'T', 'A', 'R'].map((k) => (round as E.StarRound).cards.find((c) => c.part === k)!.text)
+        if (order.join() === right.join()) { await page.locator('.slots button').last().click(); await page.locator('.replies button').first().click() }
+        await click('Tell the story')
+      } else {
+        const values = 'replies' in round ? round.replies.map((x) => ('value' in x ? x.value : E.scoreReply((round as E.RoomRound).mood, x.style))) : (round as E.QuizRound).options.map((_, i) => (i === (round as E.QuizRound).answer ? 1 : 0))
+        const gone = E.ruleOut(values, [])
+        const wrong = values.findIndex((v, i) => !v && i !== gone)
+        // Some rounds have only one wrong answer, and the hint took it.
+        await page.locator('.replies button').nth(wrong >= 0 ? wrong : values.indexOf(1)).click()
+        if (wrong >= 0) await page.getByText(/your charm carried it/).waitFor()
+      }
+      await shot(`help-${kind}-saved`)
+      await ctx.close()
+    }
+    const s = base()
+    s.skills.talk = 5
+    s.networkingDay = s.day
+    const { page, click, shot, save, ctx } = await open(size, { run: s, settings })
+    await click(/Continue/)
+    await click(/Networking event/)
+    await click(/^Talk to/)
+    await click(/^Rule one out \(2 hints/)
+    const g = (await save('run')).networking.guests[0]
+    assert.deepEqual([g.out.length, await page.locator('.topics .out').count()], [1, 1])
+    await shot('help-event')
+    await ctx.close()
+  }
+}
+
 /** Phones start sound paused. The first tap has to wake it, and an iPhone has to be told that this is a game with music. */
 async function sound() {
   const { page, click, shot, ctx } = await open(PHONE)
@@ -927,7 +984,7 @@ async function requests() {
   }
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { requests, firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, hostBadge, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus, lifeOutside, secondMonth, manyJobs, sound }
+const SCENARIOS: Record<string, () => Promise<void>> = { requests, firstRun, offline, interviewing, networkingAndYou, failAndReturn, climb, newChoices, friendsAndReviews, savesAndRecovery, hostBadge, otherSizes, keyboardOnly, controllerOnly, comfort, dailyCouch, newGamePlus, lifeOutside, secondMonth, manyJobs, sound, socialHelp }
 // Name some scenarios to run only those: npm run e2e -- climb firstRun
 const chosen = Object.keys(SCENARIOS).filter((k) => process.argv.length < 3 || process.argv.includes(k))
 // A few at a time. All at once starves a small machine, and screens stop drawing long enough for taps to time out.
