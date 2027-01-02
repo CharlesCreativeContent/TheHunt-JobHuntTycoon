@@ -1,5 +1,5 @@
 // Players made of code. They use only actions a person has, and back the balance script and tests.
-import { BULLETS, GEAR, HOBBIES, LESSONS, PATHS, pathSkills, ROUTINES, SHIFT } from '../src/content'
+import { BULLETS, GEAR, HOBBIES, LESSONS, PARTNER, PATHS, POSTS, pathSkills, ROUTINES, SHIFT } from '../src/content'
 import * as E from '../src/engine'
 import { rand, pick } from '../src/engine/rng'
 import type { Action, Meta, PathId, RunState } from '../src/engine'
@@ -24,7 +24,7 @@ export function bestResume(s: RunState, stretch: boolean): { bullets: RunState['
   return { bullets, tone: 'plain' }
 }
 
-const HABITS = ['templates', 'alerts', 'referrals', 'flashcards', 'mock', 'followups', 'chorechart', 'bedtime', 'sidegig', 'mealprep', 'focusblock', 'lunchwalk', 'winsemail', 'nightclass', 'nomeetings', 'radar', 'standup']
+const HABITS = ['script', 'coldcalls', 'portfolio', 'dashboard', 'oncall', 'budget', 'fridayplan', 'memo', 'recap', 'templates', 'alerts', 'referrals', 'flashcards', 'mock', 'followups', 'chorechart', 'bedtime', 'sidegig', 'mealprep', 'focusblock', 'lunchwalk', 'winsemail', 'nightclass', 'nomeetings', 'radar', 'standup']
 /** Once there is a job, habits that earn money take over from ones that find work. */
 const EARNING = ['sidegig', 'regulars', 'mealprep', 'bedtime', 'chorechart']
 function habit(s: RunState): Action | undefined {
@@ -41,11 +41,11 @@ function habit(s: RunState): Action | undefined {
 }
 
 /** What a planner buys, best first. Others buy what catches their eye. */
-const WISH = ['boots', 'ebike', 'headphones', 'topper', 'cards', 'suit', 'espresso', 'chair', 'horseshoe', 'lamp', 'watch', 'cabin', 'coach']
+const WISH = ['calculator', 'camera', 'keyboard', 'whiteboard', 'typewriter', 'glasses', 'hotline', 'screens', 'battery', 'boots', 'ebike', 'headphones', 'topper', 'cards', 'suit', 'espresso', 'kettle', 'notebook', 'chair', 'horseshoe', 'lamp', 'watch', 'cabin', 'coach']
 function shop(s: RunState, savvy: boolean): Action | undefined {
   // Things take a while to pay for themselves, so nobody shops in the last weeks.
   if (s.act === 1 && s.day > 42) return
-  const open = GEAR.filter((g) => !s.gear.includes(g.id) && (!g.act || g.act === s.act))
+  const open = GEAR.filter((g) => !s.gear.includes(g.id) && (!g.act || g.act === s.act) && E.opened(s, g))
   const g = savvy ? WISH.map((id) => open.find((x) => x.id === id)).find((x) => x) : open[0]
   return g && s.cash >= g.cost + (s.act === 1 ? 60 : 400) && (!savvy || !s.job || s.act === 2 || g.cost < 700) ? { type: 'buyGear', id: g.id } : undefined
 }
@@ -55,13 +55,13 @@ function offTheClock(s: RunState, st: Style, r: R): Action | undefined {
   if (!s.job && rand(r) > 0.35 + st.savvy * 0.3) return
   const now = E.turnNo(s)
   if (s.energy >= 10 && s.cash > 80) {
-    if (!s.partner && s.matches.length) return { type: 'askOut', match: Math.max(0, s.matches.findIndex((m) => st.savvy > 0.7 && ['accountant', 'actor', 'teacher'].includes(m.kind))) }
+    if (!s.partner && s.matches.length) return { type: 'askOut', match: Math.max(0, s.matches.findIndex((m) => st.savvy > 0.7 && ['accountant', 'actor', 'teacher'].includes(m.kind) || !!PARTNER[m.kind].needs)) }
     if (!s.partner) return { type: 'findDates' }
     if (s.partner.last < now) return { type: 'date', idea: s.cash > 1200 ? 1 : 0 }
   }
-  if (s.online.posted < now && rand(r) < 0.6) return { type: 'post', style: st.savvy > 0.7 ? 'story' : pick(r, ['advice', 'story', 'hot'] as const) }
+  if (s.online.posted < now && rand(r) < 0.6) return { type: 'post', style: st.savvy > 0.7 ? (['demo', 'deal', 'reveal'] as const).find((k) => E.opened(s, POSTS[k])) ?? 'story' : pick(r, ['advice', 'story', 'hot'] as const) }
   const mine = Object.keys(s.hobbies).filter((id) => s.hobbies[id] < 15)
-  const want = st.savvy > 0.7 ? ['woodwork', 'running', 'chess'] : mine.length ? mine : HOBBIES.map((h) => h.id)
+  const want = st.savvy > 0.7 ? ['woodwork', 'running', 'chess'] : mine.length ? mine : HOBBIES.filter((h) => E.opened(s, h)).map((h) => h.id)
   const id = st.savvy > 0.7 ? want.find((x) => (s.hobbies[x] ?? 0) < 15) : pick(r, want)
   return id && (s.hobbies[id] !== undefined || Object.keys(s.hobbies).length < 3) ? { type: 'hobby', id } : undefined
 }
@@ -102,6 +102,7 @@ export function decide(s: RunState, st: Style, r: R): Action {
       let miss = 1 - (st.play[0] + rand(r) * (st.play[1] - st.play[0]))
       // A hint takes about half the doubt out of a round. Charm saves the ones that go wrong anyway.
       miss *= 1 - Math.min(1, (iv.hints ?? 0) / n) * 0.5
+      if (iv.retry) miss *= 1 - 0.6 / n
       miss *= 1 - (iv.saves ?? []).filter(Boolean).length / n
       return { type: 'finishInterview', score: 1 - miss }
     }
@@ -198,7 +199,7 @@ export function decide(s: RunState, st: Style, r: R): Action {
   if (fun) return fun
   const warm = s.contacts.find((x) => x.usedDay < s.day - 1)
   if (warm && !s.job && rand(r) < 0.35) return { type: 'message', contact: warm.id }
-  if (s.job) return { type: s.energy < 80 ? 'rest' : 'sleep' }
+  if (s.job) return { type: s.energy >= 30 && E.chorePay(s) ? 'chores' : s.energy < 80 ? 'rest' : 'sleep' }
   const weakest = [...main, 'talk' as const].sort((a, b) => s.skills[a] - s.skills[b])[0]
   return { type: 'study', skill: savvy ? weakest : pick(r, [...main, 'talk' as const]), deep: s.energy >= 35 && rand(r) < 0.4 + st.savvy * 0.6 }
 }

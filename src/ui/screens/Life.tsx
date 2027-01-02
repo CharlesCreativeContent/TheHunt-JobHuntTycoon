@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BOND, DATES, DEVOTED, FAME, GEAR, HOBBIES, HOBBY_LEVELS, HOBBY_ROOM, MULTIPLIERS, NETWORK, PARTNER, POSTS, type PostStyle } from '../../content'
+import { BOND, type Needs, PARTNERS, SKILLS, DATES, DEVOTED, FAME, GEAR, HOBBIES, HOBBY_LEVELS, HOBBY_ROOM, MULTIPLIERS, NETWORK, PARTNER, POSTS, type PostStyle } from '../../content'
 import * as E from '../../engine'
 import type { Multis, RunState } from '../../engine'
 import { Meter, money } from '../bits'
@@ -15,6 +15,10 @@ export const openLife = (p: LifePart) => { last = p }
 const times = (n: number) => `×${n.toFixed(2)}`
 const count = (n: number) => n.toLocaleString('en-US')
 
+const asks = ([skill, level]: Needs) => `${SKILLS[skill].name} ${level}`
+/** Shown in place of a button until a skill opens it. */
+const Locked = ({ needs }: { needs: Needs }) => <b className="owned needs"><Icon name="lock" size={18} /><span>Needs {asks(needs)}</span></b>
+
 /** Every multiplier, and what it is made of. */
 function Multipliers({ run: s }: { run: RunState }) {
   const [open, setOpen] = useState<keyof Multis | null>(null)
@@ -25,14 +29,14 @@ function Multipliers({ run: s }: { run: RunState }) {
       <h2>Your multipliers</h2>
       <div className="multi-row">{keys.map((k) => { const x = E.multi(s, k); return <button key={k} className={x > 1.001 ? 'on' : ''} aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}><Icon name={MULTIPLIERS[k].icon} size={18} /><b>{times(x)}</b><span>{MULTIPLIERS[k].name}</span></button> })}</div>
       {open ? <p className="fine" role="status">{MULTIPLIERS[open].text[s.act - 1]}. {parts.length ? parts.map((p) => `${p.label} ${times(1 + p.value)}`).join(', ') + (parts.length > 1 ? '. They multiply each other.' : '.') : 'Nothing adds to it yet.'}{open === 'charm' && E.saveChance(s) > 0 && ` Right now it saves ${pct(E.saveChance(s))} of wrong answers.`}</p>
-        : <p className="fine">The store, hobbies, followers, and a partner multiply each other. Tap one to see why.</p>}
+        : <p className="fine">Skills, the store, hobbies, followers, and a partner multiply each other. Tap one to see why.</p>}
     </section>
   )
 }
 
 function Store({ run: s }: { run: RunState }) {
-  const goods = GEAR.filter((g) => !g.act || g.act === s.act)
-  const order = [...goods].sort((a, b) => Number(s.gear.includes(a.id)) - Number(s.gear.includes(b.id)) || a.cost - b.cost)
+  const goods = GEAR.filter((g) => (!g.act || g.act === s.act) && E.inReach(s, g))
+  const order = [...goods].sort((a, b) => Number(s.gear.includes(a.id)) - Number(s.gear.includes(b.id)) || Number(!E.opened(s, a)) - Number(!E.opened(s, b)) || a.cost - b.cost)
   return (
     <section>
       <h2>The store <small>{money(s.cash)} in your pocket</small></h2>
@@ -40,10 +44,10 @@ function Store({ run: s }: { run: RunState }) {
       {order.map((g) => {
         const own = s.gear.includes(g.id)
         return (
-          <article key={g.id} className={`card gear${own ? ' own' : ''}`}>
+          <article key={g.id} className={`card gear${own ? ' own' : E.opened(s, g) ? '' : ' shut'}`}>
             <span className="action-icon"><Icon name={g.icon} size={24} /></span>
             <div><h3>{g.name}</h3><p>{g.text}{g.act === 1 && ' (couch only)'}</p><p className="fine">{g.joke}</p></div>
-            {own ? <b className="owned"><Icon name="check" size={18} />Yours</b> : <button className="secondary" aria-disabled={s.cash < g.cost} onClick={() => dispatch({ type: 'buyGear', id: g.id })}>{money(g.cost)}<small>Buy</small></button>}
+            {own ? <b className="owned"><Icon name="check" size={18} />Yours</b> : !E.opened(s, g) ? <Locked needs={g.needs!} /> : <button className="secondary" aria-disabled={s.cash < g.cost} onClick={() => dispatch({ type: 'buyGear', id: g.id })}>{money(g.cost)}<small>Buy</small></button>}
           </article>
         )
       })}
@@ -56,7 +60,7 @@ function Hobbies({ run: s }: { run: RunState }) {
   const night = s.phase === 'night'
   const mine = Object.keys(s.hobbies)
   const full = mine.length >= HOBBY_ROOM
-  const list = [...HOBBIES].sort((a, b) => Number(mine.includes(b.id)) - Number(mine.includes(a.id))).filter((h) => !full || mine.includes(h.id))
+  const list = [...HOBBIES].sort((a, b) => Number(mine.includes(b.id)) - Number(mine.includes(a.id))).sort((a, b) => Number(!E.opened(s, a)) - Number(!E.opened(s, b))).filter((h) => (!full || mine.includes(h.id)) && E.inReach(s, h))
   return (
     <section>
       <h2>Hobbies <small>{mine.length} of {HOBBY_ROOM}</small></h2>
@@ -66,11 +70,11 @@ function Hobbies({ run: s }: { run: RunState }) {
         const have = s.hobbies[h.id] ?? 0
         const next = HOBBY_LEVELS[level]
         return (
-          <article key={h.id} className={`card gear${level ? ' mine' : ''}`}>
+          <article key={h.id} className={`card gear${level ? ' mine' : E.opened(s, h) ? '' : ' shut'}`}>
             <span className="action-icon"><Icon name={h.icon} size={24} /></span>
             <div><h3>{h.name}</h3><Steps on={level} label={`Level ${level} of 5`} /><p>{h.per} a level</p>
               <p className={`fine${level >= 3 ? ' got' : ''}`}><b>Level 3, {h.three.name}.</b> {h.three.text}</p><p className={`fine${level >= 5 ? ' got' : ''}`}><b>Level 5, {h.five.name}.</b> {h.five.text}</p></div>
-            <button className="secondary" disabled={!night} aria-disabled={s.slots <= 0} aria-label={`${have ? 'Practice' : 'Start'} ${h.name}`} onClick={() => dispatch({ type: 'hobby', id: h.id })}>{!night ? 'Tonight' : have ? 'Practice' : 'Start'}<small>{next ? `${next - have} to level ${level + 1}` : 'Mastered'}</small></button>
+            {!E.opened(s, h) ? <Locked needs={h.needs!} /> : <button className="secondary" disabled={!night} aria-disabled={s.slots <= 0} aria-label={`${have ? 'Practice' : 'Start'} ${h.name}`} onClick={() => dispatch({ type: 'hobby', id: h.id })}>{!night ? 'Tonight' : have ? 'Practice' : 'Start'}<small>{next ? `${next - have} to level ${level + 1}` : 'Mastered'}</small></button>}
           </article>
         )
       })}
@@ -93,7 +97,7 @@ function Online({ run: s }: { run: RunState }) {
         <h3>{FAME[tier].name}</h3><p>{FAME[tier].text}</p>
         {next && <><Meter key={tier} label={`Next: ${next.name}`} value={s.online.followers - FAME[tier].at} max={next.at - FAME[tier].at} tone="violet" /><p className="fine">At {count(next.at)}: {next.text}</p></>}
       </article>
-      <div className="choices">{(Object.keys(POSTS) as PostStyle[]).map((k) => <button key={k} disabled={!night || done} aria-disabled={s.slots <= 0} onClick={() => dispatch({ type: 'post', style: k })}><b>{POSTS[k].name}</b><span>{POSTS[k].text.replace('{p}', pct(E.postOdds(s, k).total))}</span></button>)}</div>
+      <div className="choices">{(Object.keys(POSTS) as PostStyle[]).filter((k) => E.inReach(s, POSTS[k])).map((k) => <button key={k} disabled={!night || done || !E.opened(s, POSTS[k])} aria-disabled={s.slots <= 0} onClick={() => dispatch({ type: 'post', style: k })}><b>{POSTS[k].name}</b><span>{E.opened(s, POSTS[k]) ? POSTS[k].text.replace('{p}', pct(E.postOdds(s, k).total)) : `Needs ${asks(POSTS[k].needs!)}`}</span></button>)}</div>
       <p className="fine">{odds.fame || odds.charm ? `Your odds: ${[odds.fame && `+${pct(odds.fame)} from your following`, odds.charm && `+${pct(odds.charm)} from charm`].filter(Boolean).join(' and ')}.` : 'Your odds get better with more followers and more charm.'}</p>
       {(!night || done) && <p className="fine">{done && night ? 'Posted. The algorithm ignores a second one.' : 'You post in the evening, like everyone.'}</p>}
     </section>
@@ -114,6 +118,7 @@ function Love({ run: s }: { run: RunState }) {
             <button className="secondary" disabled={!night} aria-disabled={s.slots <= 0} aria-label={`Ask out ${m.name}`} onClick={() => dispatch({ type: 'askOut', match: i })}>{night ? 'Ask out' : 'Tonight'}<small>1 slot, {money(E.COSTS.askCash)}</small></button></article>
         ) })}
         <button className="secondary wide" disabled={!night} aria-disabled={s.slots <= 0} onClick={() => dispatch({ type: 'findDates' })}>{s.matches.length ? 'See three other people' : 'Look for a date'}<small>{night ? `1 slot, ${E.COSTS.look} energy` : 'In the evening'}</small></button>
+        {PARTNERS.filter((k) => k.needs && E.inReach(s, k)).map((k) => <p key={k.id} className="fine">{E.opened(s, k) ? `Someone who notices your ${SKILLS[k.needs![0]].name} turns up every time: ${k.job[0].toLowerCase() + k.job.slice(1)}.` : `At ${asks(k.needs!)}, someone new starts to notice you.`}</p>)}
       </section>
     )
   const k = PARTNER[p.kind]

@@ -82,7 +82,7 @@ export function GameScreen({ run: s, open }: { run: RunState; open: (v: View) =>
       <div className={`stage${fx.feeling ? ` ${fx.feeling.kind}` : ''}`}>
         <Scene place={pose?.place ?? placeOf(s)} time={time} theme={themeColors(g)} look={g.settings.look} friend={s.friend} friendFace={felt?.friend ?? friendFace} host={host} mood={felt?.you ?? mood} weather={E.weatherOn(s)} cover={cover}
           asleep={night && s.slots <= 0 && !pose} item={pose ? pose.item : active === 'jobs' || active === 'resume' ? 'laptop' : night ? 'mug' : null} standing={pose?.standing} alone={s.phase === 'day' && s.slots < 2}
-          notes={c ? c.level * 2 + 2 : Math.min(8, s.counts.study)} trophies={c?.level} savings={s.cash / E.DEPOSIT} rival={lead} team={c?.members.map((m) => m.look)} />
+          notes={c ? c.level * 2 + 2 : Math.min(8, s.counts.study)} trophies={c?.level} savings={s.cash / E.depositFor(s)} rival={lead} team={c?.members.map((m) => m.look)} />
         {fx.turn && <div className={`turn ${fx.turn.to}`} key={fx.turn.id} aria-hidden="true" onPointerDown={endTurn}><b>{fx.turn.label}</b></div>}
         <Messages calm={night && s.slots <= 0} />
         <div className="hud" ref={hud}>

@@ -1,5 +1,5 @@
 import { BOND, COMPANIES, COMPANY, DATES, DEVOTED, FAME, FRIEND, GEAR_BY_ID, HOBBY, HOBBY_LEVELS, HOBBY_ROOM, HOSTS, INTERESTS, NAMES, NETWORK, PARTNER, PARTNERS, POSTS } from '../content'
-import { ACT1_DAYS, clamp, fameOf, hobbyLevel, maxEnergy, milestone, mod, multi, news, roomForJob, stageOf, tally, toast } from './helpers'
+import { ACT1_DAYS, clamp, fameOf, hobbyLevel, inReach, maxEnergy, milestone, mod, multi, news, opened, roomForJob, stageOf, tally, toast } from './helpers'
 import { makeListing } from './hiring'
 import { postOdds } from './social'
 import { int, pick, roll, sample } from './rng'
@@ -98,7 +98,7 @@ export function reduceLife(prev: RunState, s: RunState, a: Action): RunState | n
       return s.phase === 'stage' && moveCouch(s, a.contact) ? s : prev
     case 'buyGear': {
       const g = GEAR_BY_ID[a.id]
-      if (!g || !(night || s.phase === 'day') || s.gear.includes(g.id) || (g.act && g.act !== s.act)) return prev
+      if (!g || !(night || s.phase === 'day') || s.gear.includes(g.id) || (g.act && g.act !== s.act) || !opened(s, g)) return prev
       if (s.cash < g.cost) return toast(s, `That costs $${g.cost}. You have $${s.cash}.`, 'bad'), s
       s.cash -= g.cost
       s.gear.push(g.id)
@@ -106,13 +106,13 @@ export function reduceLife(prev: RunState, s: RunState, a: Action): RunState | n
       if (s.phase === 'day') s.slots += g.mods?.daySlots ?? 0
       if (night) s.slots += g.mods?.nightSlots ?? 0
       milestone(s, 'firstGear')
-      toast(s, `${g.name}. ${g.joke}`, 'good')
+      toast(s, `Yours: ${g.name[0].toLowerCase() + g.name.slice(1)}.`, 'good')
       return s
     }
     case 'hobby': {
       const h = HOBBY[a.id]
       const had = s.hobbies[a.id] ?? 0
-      if (!h || !night || (!had && Object.keys(s.hobbies).length >= HOBBY_ROOM) || !spend(s, COSTS.hobby)) return finish(prev, s)
+      if (!h || !night || !opened(s, h) || (!had && Object.keys(s.hobbies).length >= HOBBY_ROOM) || !spend(s, COSTS.hobby)) return finish(prev, s)
       s.hobbies[a.id] = had + 1
       calm(4)
       tally(s, 'hobby')
@@ -124,7 +124,7 @@ export function reduceLife(prev: RunState, s: RunState, a: Action): RunState | n
     }
     case 'post': {
       const p = POSTS[a.style]
-      if (!p || !night || s.online.posted === turnNo(s) || !spend(s, COSTS.post)) return finish(prev, s)
+      if (!p || !night || !opened(s, p) || s.online.posted === turnNo(s) || !spend(s, COSTS.post)) return finish(prev, s)
       s.online.posted = turnNo(s)
       const before = fameOf(s)
       const won = roll(s, postOdds(s, a.style).total)
@@ -141,7 +141,10 @@ export function reduceLife(prev: RunState, s: RunState, a: Action): RunState | n
       if (!night || s.partner || !spend(s, COSTS.look)) return finish(prev, s)
       const known = new Set(s.contacts.map((x) => x.name))
       const names = sample(s, NAMES.filter((n) => !known.has(n) && n !== hostName(s)), 3)
-      s.matches = sample(s, PARTNERS, 3).map((k, i) => ({ name: names[i], look: int(s, 0, 999), kind: k.id }))
+      // Someone drawn to what you are good at always turns up, once there is anyone like that.
+      const fans = PARTNERS.filter((k) => k.needs && inReach(s, k) && opened(s, k))
+      const fan = sample(s, fans, 1)
+      s.matches = [...fan, ...sample(s, PARTNERS.filter((k) => !k.needs), 3 - fan.length)].map((k, i) => ({ name: names[i], look: int(s, 0, 999), kind: k.id }))
       toast(s, 'Three people liked "currently between couches".', 'good')
       return s
     }

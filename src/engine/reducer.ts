@@ -4,6 +4,7 @@ import { offerBreaks, takeBreak } from './upgrades'
 import { beginDay, COST, finish, nextDay, reduceAct1, spend, studyPoints } from './act1'
 import * as A2 from './act2'
 import { makeDrill } from './drills'
+import { unlocksOf } from './unlocks'
 import { addStudy, applyEffect, clamp, maxEnergy, mod, restGain, studyNeed, tally, toast } from './helpers'
 import { endRun, progressChallenge } from './outcome'
 import { rand } from './rng'
@@ -32,7 +33,9 @@ function study(s: RunState, skill: SkillId, times: number) {
     tally(s, 'night')
   }
   s.counts.study++
-  toast(s, up ? `Level up! ${SKILLS[skill].name} is now level ${before + up}.${s.act === 1 && bulletTier(before + up) > bulletTier(before) ? ' Your resume lines for it just got stronger.' : ''}` : `${SKILLS[skill].name}: ${(s.study[skill] ?? 0).toFixed(1)} of ${studyNeed(before)} to the next level.`, up ? 'good' : 'plain')
+  const open = up ? unlocksOf(skill).filter((u) => u.level > before && u.level <= before + up) : []
+  if (open.length) toast(s, `${SKILLS[skill].name} ${before + up}! Unlocked: ${open.map((u) => u.name).join(', ')}.`, 'good')
+  else toast(s, up ? `Level up! ${SKILLS[skill].name} is now level ${before + up}.${s.act === 1 && bulletTier(before + up) > bulletTier(before) ? ' Your resume lines for it just got stronger.' : ''}` : `${SKILLS[skill].name}: ${(s.study[skill] ?? 0).toFixed(1)} of ${studyNeed(before)} to the next level.`, up ? 'good' : 'plain')
   progressChallenge(s, 'study')
 }
 
@@ -41,9 +44,18 @@ function passOffer(s: RunState) {
   if (s.challenge?.state === 'offered') s.challenge = null
 }
 
+/** A deep copy of plain data. Several times faster than structuredClone, and it happens on every move. */
+function copy<T>(x: T): T {
+  if (typeof x !== 'object' || x === null) return x
+  if (Array.isArray(x)) return x.map(copy) as T
+  const out = {} as T
+  for (const k in x) out[k] = copy(x[k])
+  return out
+}
+
 /** The whole game: takes a state and an action, returns the next state. Never mutates its input. */
 export function reduce(prev: RunState, a: Action): RunState {
-  const s = structuredClone(prev)
+  const s = copy(prev)
   const day = s.phase === 'day'
   const night = s.phase === 'night'
   const act1 = s.act === 1

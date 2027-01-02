@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { BREAK, pathSkills, ROUTINES, SKILLS } from '../../content'
+import { BREAK, pathSkills, ROUTINES, SKILL_PERKS, SKILLS } from '../../content'
 import * as E from '../../engine'
 import type { RunState } from '../../engine'
 import { ITEM } from '../../economy/catalog'
 import { money } from '../bits'
+import { Icon } from '../Icon'
 import { dispatch } from '../store'
 
 let lastMode = false
@@ -19,10 +20,15 @@ export function SkillList({ run: s, study }: { run: RunState; study?: boolean })
         {pathSkills(s.path).map((id) => {
           const level = s.skills[id]
           const need = E.studyNeed(level)
+          const opens = E.unlocksOf(id)
+          const next = opens.find((u) => u.level > level)
           return (
             <li key={id}>
               <div><b>{SKILLS[id].name}</b><span>{SKILLS[id].blurb}</span>
                 <span className="level" role="img" aria-label={`Level ${level} of 10`}>{Array.from({ length: 10 }, (_, i) => <i key={i} className={i < level ? 'on' : ''}>{i === level && <u style={{ width: `${((s.study[id] ?? 0) / need) * 100}%` }} />}</i>)}</span>
+                <span className="per">Every level: {SKILL_PERKS[id].per}</span>
+                {study && next && <span className="per"><b>Level {next.level}, {next.kind}:</b> {next.name}</span>}
+                {!study && <details><summary>What it unlocks ({opens.filter((u) => u.level <= level).length} of {opens.length})</summary><ul>{opens.map((u) => <li key={u.name} className={u.level <= level ? 'got' : ''}><Icon name={u.level <= level ? 'check' : 'lock'} size={16} /><span><b>Level {u.level}, {u.kind}: {u.name}</b> {u.text}</span></li>)}</ul></details>}
               </div>
               {study ? <button className="secondary" aria-disabled={s.slots <= 0 || level >= 10} onClick={() => dispatch({ type: 'study', skill: id, deep })} aria-label={`Study ${SKILLS[id].name}`}>{level >= 10 ? 'Max' : 'Study'}</button> : <strong>{level}</strong>}
             </li>
@@ -40,7 +46,7 @@ export function You({ run: s }: { run: RunState }) {
   const unit = c ? 'week' : 'day'
   // Running ones first, then what is ready, then what is still locked.
   const rank = (id: string) => (s.routines.active.includes(id) ? 0 : s.routines.owned.includes(id) ? 1 : E.routineUnlocked(s, id) ? 2 : 3)
-  const routines = E.routinesFor(s.act).sort((a, b) => rank(a) - rank(b))
+  const routines = E.routinesFor(s).sort((a, b) => rank(a) - rank(b))
   const upgrades = [...new Set(s.breaks)].map((id) => ({ ...BREAK[id], times: s.breaks.filter((b) => b === id).length }))
   const room = s.room ? ITEM[s.room] : undefined
   return (

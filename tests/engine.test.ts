@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { BOT_TELLS, BREAKS, bulletText, BULLETS, EVENTS, GEAR_BY_ID, GHOST_BLURBS, INTERESTS, LESSONS, MISSES, MOODS, PATHS, pathSkills, QUESTIONS, ROUTINES, SHIFTS, UPGRADES } from '../src/content'
+import { BOT_TELLS, BREAKS, bulletText, BULLETS, EVENTS, GEAR_BY_ID, GHOST_BLURBS, INTERESTS, LESSONS, MISSES, MOODS, PARTNER, PATHS, pathSkills, QUESTIONS, ROUTINES, SHIFTS, UPGRADES } from '../src/content'
 import { CATALOG, ITEM } from '../src/economy/catalog'
 import { pickEvent } from '../src/engine/events'
 import { makeDrill } from '../src/engine/drills'
@@ -119,7 +119,7 @@ describe('interviews and offers', () => {
     expect(E.scoreStar(['S', 'T', 'X', 'R'])).toBe(0.75)
   })
   test('a lease needs both a job and the deposit', () => {
-    let s = E.reduce({ ...atDay(), cash: 30000 }, { type: 'viewApartments' })
+    let s = E.reduce({ ...atDay(), cash: 60000 }, { type: 'viewApartments' })
     const lease: Action = { type: 'signLease', apartment: s.apartments[0].id }
     expect(E.reduce(s, lease).phase).toBe('day')
     s.job = { listing: E.makeListing(s), startDay: 1, owed: 0 }
@@ -414,7 +414,7 @@ describe('difficulty', () => {
   })
   test('deposits and interviews follow the setting', () => {
     const deposit = (d: E.Difficulty) => { const s = E.reduce({ ...at(d), phase: 'day', slots: 3 }, { type: 'viewApartments' }); return Math.min(...s.apartments.map((x) => x.deposit)) }
-    expect(deposit('gentle')).toBeLessThan(deposit('standard'))
+    expect(deposit('gentle')).toBe(deposit('standard'))
     expect(deposit('tough')).toBeGreaterThan(deposit('standard'))
   })
   test('a save from before this setting loads as Standard', () => {
@@ -582,7 +582,7 @@ describe('the second round of player requests', () => {
       expect(E.reduce(s, { type: 'toggleRoutine', id }).routines.active).toEqual([])
       expect(E.reduce(night(s), { type: 'toggleRoutine', id }).routines.active).toEqual([id])
     }
-    for (const act of [1, 2] as const) expect(E.routinesFor(act).length).toBeGreaterThanOrEqual(12)
+    for (const s of [atDay(), working()]) expect(E.routinesFor(s).length).toBeGreaterThanOrEqual(12)
   })
   test('a routine from the other act does nothing, and second nature makes one stronger', () => {
     const s = atDay()
@@ -642,6 +642,7 @@ describe('the second round of player requests', () => {
   })
   test('a better offer can replace a job in the first thirty days', () => {
     const s = atDay()
+    s.skills = { ...s.skills, code: 0, data: 0, systems: 0, grit: 0 }
     s.job = { listing: { ...s.listings[0], pay: 90 }, startDay: 1, owed: 180 }
     const old = s.job.listing.company
     const app = E.sendApplication(s, { ...E.makeListing(s), company: old === 'zest' ? 'crumbly' : 'zest', pay: 150 })
@@ -656,6 +657,7 @@ describe('the second round of player requests', () => {
   })
   test('several jobs at once: each takes a slot and pays, and one slot always stays free', () => {
     let s = atDay()
+    s.skills = { ...s.skills, code: 0, data: 0, systems: 0, grit: 0 }
     for (let i = 0; i < 4; i++) {
       const app = E.sendApplication(s, { ...E.makeListing(s), id: 800 + i, pay: 100 + i })
       app.status = 'offer'
@@ -680,6 +682,7 @@ describe('the second round of player requests', () => {
   })
   test('side jobs carry on into the climb, until you quit them', () => {
     const s = atDay()
+    s.skills = { ...s.skills, code: 0, data: 0, systems: 0, grit: 0 }
     const [a, b] = [0, 1].map((i) => ({ listing: { ...E.makeListing(s), id: 700 + i, pay: 100 }, startDay: 1, owed: 50 }))
     Object.assign(s, { job: a, sideJobs: [b], phase: 'movein', cash: 0, apartments: [{ id: 1, name: '', quirk: '', deposit: 0, rent: 100, calm: 0 }] })
     const t = E.reduce(s, { type: 'enterAct2', job: 701 })
@@ -758,6 +761,102 @@ describe('the second round of player requests', () => {
     const g = t.networking!.guests[0]
     // Three wrong ones to rule out, so the fourth hint is not spent.
     expect([g.out!.length, g.out!.includes(g.interest), t.networking!.hints]).toEqual([3, false, 1])
+  })
+  const withSkills = (skills: Partial<Record<E.SkillId, number>>, s = atDay()) => ({ ...s, skills: { ...s.skills, ...skills } })
+  test('every skill opens an item at level 3, something later, and a mastery at 10', () => {
+    for (const path of ['tech', 'business', 'creative'] as const) {
+      const kinds = new Set<string>()
+      for (const skill of pathSkills(path)) {
+        const opens = E.unlocksOf(skill)
+        expect([opens[0].level, opens[0].kind]).toEqual([3, 'Store'])
+        expect(opens.length).toBeGreaterThanOrEqual(4)
+        expect(opens.at(-1)!.kind).toBe('Mastery')
+        opens.forEach((u) => kinds.add(u.kind))
+      }
+      expect([...kinds].sort()).toEqual(['Hobby', 'Mastery', 'Online', 'Partner', 'Routine', 'Store'])
+    }
+  })
+  test('what a skill opens stays shut until the level is there', () => {
+    const at = (s: E.RunState) => ({ ...night(s), cash: 5000, energy: 100, slots: 4 })
+    const low = at(withSkills({ code: 2, systems: 4, data: 4 }))
+    const high = at(withSkills({ code: 5, systems: 5, data: 5 }))
+    expect(E.reduce(low, { type: 'buyGear', id: 'keyboard' }).gear).toEqual([])
+    expect(E.reduce(high, { type: 'buyGear', id: 'keyboard' }).gear).toEqual(['keyboard'])
+    expect(E.reduce(low, { type: 'hobby', id: 'closet' }).hobbies.closet).toBeUndefined()
+    expect(E.reduce(high, { type: 'hobby', id: 'closet' }).hobbies.closet).toBe(1)
+    expect(E.reduce(low, { type: 'post', style: 'demo' }).online.followers).toBe(low.online.followers)
+    expect(E.reduce(high, { type: 'post', style: 'demo' }).online.followers).toBeGreaterThan(high.online.followers)
+    expect(E.reduce(low, { type: 'installRoutine', id: 'script' }).routines.owned).not.toContain('script')
+    expect(E.reduce(high, { type: 'installRoutine', id: 'script' }).routines.owned).toContain('script')
+    expect(E.reduce(low, { type: 'findDates' }).matches.some((m) => PARTNER[m.kind].needs)).toBe(false)
+    expect(E.reduce(high, { type: 'findDates' }).matches[0].kind).toBe('stats')
+    // Another career's things never show up.
+    expect(E.routinesFor(high)).not.toContain('coldcalls')
+  })
+  test('career skills feed a multiplier every level, and level 10 gives something big', () => {
+    const none = withSkills({ code: 0, data: 0, systems: 0, grit: 0 })
+    expect(E.multi(withSkills({ code: 5 }, none), 'pay') / E.multi(none, 'pay')).toBeCloseTo(1.1)
+    expect(E.mod(withSkills({ code: 10 }, none), 'daySlots') - E.mod(none, 'daySlots')).toBe(1)
+    expect(E.mod(withSkills({ code: 9 }, none), 'daySlots') - E.mod(none, 'daySlots')).toBe(0)
+    expect(E.routineSlots(withSkills({ grit: 10 }, none)) - E.routineSlots(none)).toBe(1)
+  })
+  test('composure helps with rest and salary talks', () => {
+    const low = withSkills({ grit: 0 })
+    const high = withSkills({ grit: 9 })
+    expect(E.restGain(high)).toBeGreaterThan(E.restGain(low))
+    expect(E.talkPatience(high)).toBe(E.talkPatience(low) + 3)
+  })
+  test('composure gives one more try at an event, for free, and only once', () => {
+    expect(E.retryChance(withSkills({ grit: 5 }))).toBeCloseTo(0.3)
+    const s = withSkills({ grit: 0 })
+    s.networkingDay = s.day
+    let t = E.reduce(s, { type: 'network' })
+    expect(t.networking!.retry).toBe(false)
+    t = { ...t, networking: { ...t.networking!, retry: true } }
+    const social = t.networking!.social
+    const wrong = t.networking!.guests[0].topics.filter((x) => x !== t.networking!.guests[0].interest)
+    t = E.reduce(t, { type: 'chat', guest: 0, topic: wrong[0] })
+    expect([t.networking!.social, t.networking!.guests[0].result, t.networking!.guests[0].again, t.networking!.retry]).toEqual([social, null, true, false])
+    t = E.reduce(t, { type: 'chat', guest: 0, topic: wrong[1] })
+    expect([t.networking!.social, t.networking!.guests[0].result]).toEqual([social - 1, 'miss'])
+  })
+  test('chores pay a little, and more with a better Pay multiplier', () => {
+    const s = night(atDay())
+    const t = E.reduce(s, { type: 'chores' })
+    expect(t.cash - s.cash).toBe(E.chorePay(s))
+    expect(E.chorePay(s)).toBeGreaterThan(0)
+    // Once an evening. The next one pays again.
+    expect(E.reduce({ ...t, slots: 4, energy: 100 }, { type: 'chores' }).cash).toBe(t.cash)
+    expect(E.chorePay({ ...t, day: t.day + 1 })).toBe(E.chorePay(s))
+    expect(t.patience).toBe(Math.min(100, s.patience + 15))
+    expect(E.chorePay({ ...s, gear: ['boots'] })).toBeGreaterThan(E.chorePay(s))
+  })
+  test('a first home costs about $10,000, and $20,000 on Tough', () => {
+    const typical = (difficulty: E.Difficulty) => E.depositFor(E.newRun(E.newMeta(), 'tech', 'otis', 3, { difficulty }))
+    expect([typical('gentle'), typical('standard'), typical('tough')]).toEqual([10000, 10000, 20000])
+    const seen = E.reduce({ ...atDay(), heat: 0, mods: {} }, { type: 'viewApartments' }).apartments.map((a) => a.deposit)
+    expect(Math.min(...seen)).toBeGreaterThan(8500)
+    expect(Math.max(...seen)).toBeLessThan(11900)
+  })
+  test('a run saved before deposits came down gets the new price', () => {
+    for (const [difficulty, old] of [['gentle', 0.35], ['tough', -0.2]] as const) {
+      const s = { ...E.newRun(E.newMeta(), 'tech', 'otis', 3, { difficulty }), v: 6, mods: { depositOff: old } }
+      const t = E.migrateRun({ ...s, apartments: [{ id: 1, name: 'Studio with a bathtub in the kitchen', quirk: '', deposit: 31000, rent: 110, calm: 1 }] })!
+      const now = difficulty === 'tough' ? 20000 : 10000
+      expect([t.v, E.depositFor(t), t.apartments[0].deposit]).toEqual([E.SAVE_VERSION, expect.closeTo(now), now])
+    }
+  })
+  test('every night wears on morale and on your host, and more from higher up', () => {
+    const at = (morale: number, more: Partial<E.RunState> = {}) => ({ ...night(atDay()), morale, patience: 70, energy: 80, cash: 500, slots: 0, breakChoices: [], streak: 0, ...more })
+    expect(E.moraleWear(at(100))).toBeGreaterThan(E.moraleWear(at(50)) + 10)
+    expect(E.moraleWear(at(60, { energy: 10 }))).toBeGreaterThan(E.moraleWear(at(60)))
+    expect(E.moraleWear(at(60, { skills: { ...at(60).skills, grit: 9 } }))).toBeLessThan(E.moraleWear(at(60)))
+    const s = at(100)
+    const t = E.reduce(s, { type: 'sleep' })
+    expect(t.morale).toBeLessThan(s.morale - 10)
+    expect(s.patience - t.patience).toBeGreaterThanOrEqual(3)
+    // A pile of discounts never stops it.
+    expect(E.patienceWear({ ...s, mods: { patienceDrain: -20 } })).toBe(E.PATIENCE.least)
   })
   test('every owned room gives a bonus from the next morning, except on a daily couch', () => {
     for (const t of CATALOG.filter((x) => x.theme && x.id !== CATALOG[0].id)) { expect(t.perk).toBeTruthy(); expect(Object.keys(t.mods!).length).toBeGreaterThan(0) }
@@ -840,9 +939,10 @@ describe('sixty days, and a life outside the hunt', () => {
   })
   test('sources multiply each other, and reach pay, study, replies, rest, and work', () => {
     const s = night({ gear: ['boots', 'headphones', 'cards', 'topper'], hobbies: { woodwork: 15 } })
+    s.skills = { ...s.skills, code: 0, data: 0, systems: 0, grit: 0 }
     expect(E.multi(s, 'pay')).toBeCloseTo(1.12 * 1.2)
     expect(E.multiParts(s, 'pay').map((p) => p.label)).toEqual(['Store', 'Hobbies'])
-    const plain = night()
+    const plain = night({ skills: s.skills })
     expect(E.studyPoints(s)).toBeCloseTo(E.studyPoints(plain) * 1.25)
     expect(E.restGain(s)).toBe(29)
     const l = s.listings[0]

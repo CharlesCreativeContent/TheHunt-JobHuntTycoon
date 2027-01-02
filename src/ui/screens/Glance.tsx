@@ -15,7 +15,7 @@ export function Glance({ run: s }: { run: RunState }) {
   if (!roomy) return null
   const c = s.career
   const open = s.apps.filter((a) => a.status === 'offer' || a.status === 'interview' || a.status === 'sent').sort((a, b) => Number(a.status === 'sent') - Number(b.status === 'sent'))
-  const deposit = s.apartments.length ? Math.min(...s.apartments.map((a) => a.deposit)) : Math.round((E.DEPOSIT * 0.86 * (1 - E.mod(s, 'depositOff')) * (1 + s.heat * 0.1)) / 100) * 100
+  const deposit = s.apartments.length ? Math.min(...s.apartments.map((a) => a.deposit)) : Math.round(E.depositFor(s, 0.86) / 100) * 100
   const blockers = c ? E.promotionBlockers(s) : []
   return (
     <aside className="glance" aria-label="At a glance">

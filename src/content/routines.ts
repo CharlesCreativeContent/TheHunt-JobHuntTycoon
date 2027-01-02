@@ -1,4 +1,5 @@
 import type { Mods, RunState } from '../engine/types'
+import type { Needs } from './mastery'
 
 /**
  * Chores that run themselves. `mods` count while the routine is on. Anything else a routine does each
@@ -14,6 +15,7 @@ export interface Routine {
   have: (s: RunState) => number
   cost: number
   mods?: Mods
+  needs?: Needs
 }
 const done = (k: string) => (s: RunState) => s.done[k] ?? 0
 const warm = (n: number) => (s: RunState) => s.contacts.filter((c) => c.warmth >= n).length
@@ -35,6 +37,13 @@ export const ROUTINES: Record<string, Routine> = {
   coffeelist: { act: 1, name: 'The coffee list', text: 'Every 3 days, one contact gets closer or sends you a referral', unlock: 'Know 3 people', need: 3, have: warm(1), cost: 15 },
   referrals: { act: 1, name: 'Referral pipeline', text: 'A warm contact skips you to an interview every 4 days', unlock: 'Have 2 warm contacts', need: 2, have: warm(2), cost: 0 },
 
+  // From skills.
+  smalltalk: { act: 1, name: 'Small talk, on purpose', text: '+4 on every interview, and +5% chance of a reply', needs: ['talk', 5], unlock: 'Reach People level 5', need: 5, have: (s) => s.skills.talk, cost: 0, mods: { interview: 4, reply: 0.05 } },
+  breathing: { act: 1, name: 'Four slow breaths', text: 'Sleep restores 8 more energy, and rejections hurt less', needs: ['grit', 4], unlock: 'Reach Composure level 4', need: 4, have: (s) => s.skills.grit, cost: 0, mods: { sleep: 8, rejectionMorale: -2 } },
+  script: { act: 1, name: 'A script for the boring part', text: 'Gigs cost 5 less energy, and send 2 more applications per slot', needs: ['code', 4], unlock: 'Reach Coding level 4', need: 4, have: (s) => s.skills.code, cost: 0, mods: { gigEnergy: -5, applyBatch: 2 } },
+  coldcalls: { act: 1, name: 'Ten calls before breakfast', text: '+8% chance of a reply, and gigs pay $4 more', needs: ['sales', 4], unlock: 'Reach Sales level 4', need: 4, have: (s) => s.skills.sales, cost: 0, mods: { reply: 0.08, gigPay: 4 } },
+  portfolio: { act: 1, name: 'A portfolio that updates itself', text: '+8% chance of a reply, and +3 on every interview', needs: ['design', 4], unlock: 'Reach Design level 4', need: 4, have: (s) => s.skills.design, cost: 0, mods: { reply: 0.08, interview: 3 } },
+
   // The climb. Effects land every week.
   focusblock: { act: 2, name: 'Focus block', text: 'Project work goes 15% faster', unlock: 'Work on projects 6 times', need: 6, have: done('work'), cost: 0, mods: { workOutput: 0.15 } },
   winsemail: { act: 2, name: 'The Friday wins email', text: 'Standing fades 2 points slower every week', unlock: 'Have coffee with a boss 4 times', need: 4, have: done('politics'), cost: 0, mods: { standingDecay: -2 } },
@@ -48,4 +57,12 @@ export const ROUTINES: Record<string, Routine> = {
   standup: { act: 2, name: 'The nine-minute standup', text: 'Team morale +6 every week', unlock: 'Support your team 2 times', need: 2, have: done('mentor'), cost: 0, mods: { teamCare: 6 } },
   oneonones: { act: 2, name: 'Real one-on-ones', text: 'Your team gets 20% more done', unlock: 'Support your team 5 times', need: 5, have: done('mentor'), cost: 0, mods: { teamWork: 0.2 } },
   assistant: { act: 2, name: 'Someone who guards your calendar', text: 'One more work slot every other week', unlock: 'Become a manager', need: 2, have: (s) => s.career?.level ?? 0, cost: 800 },
+
+  // From skills.
+  dashboard: { act: 2, name: 'The dashboard everyone opens', text: 'Project work goes 15% faster, and standing fades slower', needs: ['data', 7], unlock: 'Reach Data level 7', need: 7, have: (s) => s.skills.data, cost: 200, mods: { workOutput: 0.15, standingDecay: -1 } },
+  oncall: { act: 2, name: 'On call, and nothing rings', text: 'Work causes 2 less stress, and project work goes 10% faster', needs: ['systems', 7], unlock: 'Reach Systems level 7', need: 7, have: (s) => s.skills.systems, cost: 200, mods: { stressWork: -2, workOutput: 0.1 } },
+  budget: { act: 2, name: 'A budget that budgets itself', text: 'Stress -4 every week, and standing fades 2 points slower', needs: ['finance', 7], unlock: 'Reach Finance level 7', need: 7, have: (s) => s.skills.finance, cost: 200, mods: { weekRest: 4, standingDecay: -2 } },
+  fridayplan: { act: 2, name: 'Friday, planned on Monday', text: 'Project work goes 15% faster, and rivals move slower', needs: ['strategy', 7], unlock: 'Reach Strategy level 7', need: 7, have: (s) => s.skills.strategy, cost: 200, mods: { workOutput: 0.15, rivalPace: -2 } },
+  memo: { act: 2, name: 'The memo people quote', text: 'Standing fades 2 points slower, and coffee with a boss gives 3 more', needs: ['writing', 7], unlock: 'Reach Writing level 7', need: 7, have: (s) => s.skills.writing, cost: 200, mods: { standingDecay: -2, politics: 3 } },
+  recap: { act: 2, name: 'The two-minute recap', text: 'Coffee with a boss gives 3 more standing, and project work goes 10% faster', needs: ['video', 7], unlock: 'Reach Video level 7', need: 7, have: (s) => s.skills.video, cost: 200, mods: { politics: 3, workOutput: 0.1 } },
 }

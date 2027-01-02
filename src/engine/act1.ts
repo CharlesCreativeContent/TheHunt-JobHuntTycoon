@@ -7,8 +7,8 @@ import {
   ACT1_DAYS, addStudy, applyBatch, changeRep, clamp, dayPay, foodCost, mainSkill, maxEnergy, milestone, mod, multi, news, routineSlots, shiftTerms, tally, toast,
 } from './helpers'
 import { draw, interviewOpen, makeGame, makeInterview, makeListing, pickKind, replyChance, resumeMatch, sendApplication } from './hiring'
-import { jobsOf, JUGGLE, maxJobs, roomForJob, workingJobs } from './helpers'
-import { rollHints, saveChance } from './social'
+import { chorePay, depositFor, moraleWear, patienceWear, jobsOf, JUGGLE, maxJobs, roomForJob, workingJobs } from './helpers'
+import { retryChance, rollHints, saveChance } from './social'
 import { negotiate, openNegotiation } from './negotiate'
 import { endRun, progressChallenge, reject, resolveInterview, toInterview } from './outcome'
 import { int, pick, roll, sample, shuffle } from './rng'
@@ -16,14 +16,10 @@ import { morningRoutines, routineUnlocked } from './routines'
 import { addContact, daySlots, makeShifts } from './run'
 import type { Action, Job, RunState } from './types'
 
-/** A typical deposit, with the first month, the last month, and a fee for the fee. The biggest dial for how hard the couch is. */
-export const DEPOSIT = 27000
 /** Mornings with a big upgrade. Every other morning brings a small one. */
 export const BIG_DAYS = [1, 8, 16, 24, 31, 38, 46, 53]
 /** Energy from a night on a couch, before anything helps. */
 const SLEEP = 42
-/** A second month is a lot to ask. */
-const LONG_STAY = 0.6
 /** Full days in a row that earn a bonus. */
 export const STREAK = 3
 
@@ -64,6 +60,8 @@ export function nextDay(s: RunState) {
       job.owed = 0
     }
   }
+  // Before the night's sleep, so an empty tank counts.
+  s.morale = clamp(s.morale - moraleWear(s))
   const juggling = Math.max(0, working.length - 1) * JUGGLE.energy
   const food = foodCost(s)
   const hungry = s.cash < food
@@ -73,7 +71,7 @@ export function nextDay(s: RunState) {
     s.morale = clamp(s.morale - 6)
     news(s, 'You were short on food money and slept badly. A gig would help.')
   }
-  s.patience = clamp(s.patience - Math.max(0.5, 2 + mod(s, 'patienceDrain') + (s.day > STAGE_DAY ? LONG_STAY : 0)))
+  s.patience = clamp(s.patience - patienceWear(s))
   if (s.patience <= 0) return endRun(s, 'patience')
   if (s.day >= ACT1_DAYS) return endRun(s, 'time')
   if (s.day === STAGE_DAY) {
@@ -269,7 +267,7 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
       if (!day || !act1 || !spend(s, COST.view)) return finish(prev, s)
       s.apartments = sample(s, APARTMENTS, 3).map((t) => ({
         id: s.nextId++, name: t.name, quirk: t.quirk, calm: t.calm,
-        deposit: Math.round((DEPOSIT * t.cost * (1 - mod(s, 'depositOff')) * (1 + s.heat * 0.1) + int(s, -40, 40)) / 10) * 10,
+        deposit: Math.round((depositFor(s, t.cost) + int(s, -40, 40)) / 10) * 10,
         rent: Math.round((110 * t.cost) / 5) * 5,
       }))
       toast(s, 'You saw three places and one landlord who never blinked.', 'good')
@@ -363,7 +361,7 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
       const likes = draw(s, 'like', all, names.length)
       const tough = s.difficulty === 'tough'
       s.networking = {
-        title: pick(s, NETWORKING_TITLES), social: 3 + mod(s, 'social'), hints: rollHints(s),
+        title: pick(s, NETWORKING_TITLES), social: 3 + mod(s, 'social'), hints: rollHints(s), retry: roll(s, retryChance(s)),
         guests: names.map((name, i) => {
           const interest = likes[i]
           const close = sample(s, all.filter((x) => x !== interest && INTERESTS[x].kind === INTERESTS[interest].kind), tough ? 2 : 1)
@@ -380,7 +378,7 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
     }
     case 'chat': {
       const g = s.networking?.guests[a.guest]
-      if (!g || g.result || s.networking!.social <= 0 || !g.topics.includes(a.topic)) return prev
+      if (!g || g.result || s.networking!.social <= 0 || !g.topics.includes(a.topic) || g.out?.includes(a.topic)) return prev
       s.networking!.social--
       const right = a.topic === g.interest
       if (right || roll(s, saveChance(s))) {
@@ -391,6 +389,12 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
         changeRep(s, g.company, 3)
         s.counts.chat++
         progressChallenge(s, 'chat')
+      } else if (s.networking!.retry) {
+        // Composure: that one did not count.
+        s.networking!.retry = false
+        s.networking!.social++
+        g.again = true
+        g.out = [...(g.out ?? []), a.topic]
       } else {
         g.result = 'miss'
         const x = INTERESTS[g.interest].name.toLowerCase()
@@ -451,8 +455,11 @@ export function reduceAct1(prev: RunState, s: RunState, a: Action): RunState | n
     case 'chores':
       if (!night || !act1 || !spend(s, COST.chores)) return finish(prev, s)
       s.patience = clamp(s.patience + 15)
+      const found = chorePay(s)
+      s.cash += found
+      s.done.choreDay = s.day
       tally(s, 'chores')
-      toast(s, 'You did the dishes, including one that was not yours. Patience +15.', 'good')
+      toast(s, found ? `Dishes done, couch vacuumed. +$${found}, patience +15.` : 'You did the dishes, including one that was not yours. Patience +15.', 'good')
       return s
     case 'installRoutine': {
       if (!night || !ROUTINES[a.id] || s.routines.owned.includes(a.id) || !routineUnlocked(s, a.id) || !spend(s, COST.routine, ROUTINES[a.id].cost)) return finish(prev, s)

@@ -1,10 +1,12 @@
 import { BOND, BREAK, DEVOTED, FAME, FRIEND, GEAR_BY_ID, HOBBY, HOBBY_LEVELS, HOSTS, INTERESTS, LESSONS, PARTNER, MILESTONES, ROUTINES, SHIFT } from '../content'
-import { PATHS } from '../content/skills'
+import { MASTER, type Needs, SKILL_PERKS } from '../content/mastery'
+import { PATHS, pathSkills } from '../content/skills'
 import { ITEM } from '../economy/catalog'
 import { DRAFT } from './ai'
+import { DEPOSITS } from './difficulty'
 import type { Effect, Job, Meta, ModKey, Mods, Multis, RunState, SkillId } from './types'
 
-export const SAVE_VERSION = 6
+export const SAVE_VERSION = 7
 export const ACT1_DAYS = 60
 export const DAY_SLOTS = 4
 export const NIGHT_SLOTS = 4
@@ -36,10 +38,17 @@ export const stageOf = (bond: number) => BOND.filter((b) => bond >= b.at).length
 const gear = (s: RunState) => s.gear.map((id) => GEAR_BY_ID[id]).filter((g) => g && (!g.act || g.act === s.act))
 export const hostMods = (s: RunState): Mods => (s.host ? (HOSTS[INTERESTS[s.host.interest]?.kind] ?? HOSTS.living).mods : FRIEND[s.friend]?.mods ?? {})
 
+/** Whether your skills open this, and whether this career could ever open it. */
+export const opened = (s: RunState, x: { needs?: Needs }) => !x.needs || s.skills[x.needs[0]] >= x.needs[1]
+export const inReach = (s: RunState, x: { needs?: Needs }) => !x.needs || pathSkills(s.path).includes(x.needs[0])
+const masteries = (s: RunState) => pathSkills(s.path).filter((k) => s.skills[k] >= MASTER).map((k) => SKILL_PERKS[k].ten)
+const fromSkills = (s: RunState, k: keyof Multis) => pathSkills(s.path).reduce((t, x) => t + (SKILL_PERKS[x].multi[k] ?? 0) * s.skills[x], 0) + masteries(s).reduce((t, m) => t + (m.multi?.[k] ?? 0), 0)
+
 /** Mods from the store, hobbies, followers, and a partner. */
 function lifeMod(s: RunState, k: ModKey) {
   let t = FAME[fameOf(s)].mods?.[k] ?? 0
   for (const g of gear(s)) t += g.mods?.[k] ?? 0
+  for (const m of masteries(s)) t += m.mods?.[k] ?? 0
   for (const id in s.hobbies) {
     const level = hobbyLevel(s, id)
     if (level >= 3) t += HOBBY[id].three.mods[k] ?? 0
@@ -54,6 +63,7 @@ function lifeMod(s: RunState, k: ModKey) {
 /** A multiplier. What one source gives adds up, and the sources multiply each other. */
 export const multi = Object.assign((s: RunState, k: keyof Multis) => multi.sources(s).reduce((t, x) => t * (1 + x.of(k)), 1), {
   sources: (s: RunState): { label: string; of: (k: keyof Multis) => number }[] => [
+    { label: 'Skills', of: (k) => fromSkills(s, k) },
     { label: 'Store', of: (k) => gear(s).reduce((t, g) => t + (g.multi?.[k] ?? 0), 0) },
     { label: 'Hobbies', of: (k) => Object.keys(s.hobbies).reduce((t, id) => t + (HOBBY[id].multi[k] ?? 0) * hobbyLevel(s, id), 0) },
     { label: 'Followers', of: (k) => FAME[fameOf(s)].multi[k] ?? 0 },
@@ -68,11 +78,15 @@ export const mod = (s: RunState, k: ModKey) =>
   + ((s.room && ITEM[s.room]?.mods?.[k]) || 0)
   + lifeMod(s, k)
 
+/** The deposit on a place that costs `share` of a typical one. */
+export const depositFor = (s: RunState, share = 1) => DEPOSITS[s.difficulty] * share * (1 - mod(s, 'depositOff')) * (1 + s.heat * 0.1)
 export const maxEnergy = (s: RunState) => 100 + mod(s, 'energyMax')
 export const routineSlots = (s: RunState) => 2 + mod(s, 'routineSlots')
 export const hasRoutine = (s: RunState, id: RunState['routines']['active'][number]) => s.routines.active.includes(id)
 export const applyBatch = (s: RunState) => 2 + mod(s, 'applyBatch') + (s.drafting ? DRAFT.batch : 0)
 export const gigPay = (s: RunState) => 32 + mod(s, 'gigPay')
+/** What chores pay: couch change, and a thank you. Only the first ones each evening. */
+export const chorePay = (s: RunState) => (s.done.choreDay === s.day ? 0 : Math.round(18 * multi(s, 'pay')))
 export const gigEnergy = (s: RunState) => 23 + mod(s, 'gigEnergy')
 /** What one odd job pays and costs today. */
 export function shiftTerms(s: RunState, id: string) {
@@ -93,6 +107,13 @@ export const totalPay = (s: RunState) => jobsOf(s).reduce((t, j) => t + dayPay(s
 /** What side jobs bring in each week of the climb. */
 export const sidePay = (s: RunState) => s.sideJobs.reduce((t, j) => t + dayPay(s, j.listing) * 5, 0)
 export const dayPay = (s: RunState, listing = s.job?.listing) => Math.round((listing?.pay ?? 0) * multi(s, 'pay'))
+/** What a night on a couch takes out of you. The better you feel, the more there is to lose. Composure holds on to some of it, and an empty tank or a job costs more. */
+export const WEAR = { base: 7, from: 50, share: 0.3, tired: 4, job: 2 }
+export const moraleWear = (s: RunState) => Math.max(3, Math.round(
+  WEAR.base + Math.max(0, s.morale - WEAR.from) * WEAR.share + (s.energy < 25 ? WEAR.tired : 0) + workingJobs(s).length * WEAR.job - Math.floor(s.skills.grit / 3)))
+/** What another day of you takes out of whoever owns the couch. It always takes something. */
+export const PATIENCE = { day: 4, least: 1.5, long: 1 }
+export const patienceWear = (s: RunState) => Math.max(PATIENCE.least, PATIENCE.day + mod(s, 'patienceDrain') + (s.day > 30 ? PATIENCE.long : 0))
 /** What an evening off gives back: energy on the couch, stress on the climb. */
 export const restGain = (s: RunState) => Math.round((s.act === 1 ? 24 : 17) * multi(s, 'rest'))
 export const foodCost = (s: RunState) => Math.max(0, Math.round(12 + mod(s, 'food')))

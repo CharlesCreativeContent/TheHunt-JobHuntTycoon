@@ -44,7 +44,7 @@ function Shifts({ run: s }: { run: RunState }) {
 
 /** What happens after day 30, while there is still time to do something about it. */
 function NextCouch({ run: s }: { run: RunState }) {
-  if (s.day < 10 || s.day > E.STAGE_DAY || s.job && s.cash > E.DEPOSIT) return null
+  if (s.day < 10 || s.day > E.STAGE_DAY || s.job && s.cash > E.depositFor(s)) return null
   const { stay, friends } = E.couches(s)
   const best = [...s.contacts].sort((a, b) => b.talks - a.talks)[0]
   const ok = stay || friends.length > 0
@@ -65,7 +65,7 @@ export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume'
   const interview = s.apps.find((a) => E.interviewOpen(s, a))
   const ahead = s.apps.find((a) => a.status === 'interview' && !a.prep)
   const ch = s.challenge
-  const routines = E.routinesFor(1).filter((id) => !s.routines.owned.includes(id) && E.routineUnlocked(s, id))
+  const routines = E.routinesFor(s).filter((id) => !s.routines.owned.includes(id) && E.routineUnlocked(s, id))
   const wait = s.networkingDay - s.day
   const looking = s.listings.length || !s.job
   return (
@@ -90,10 +90,11 @@ export function Today({ run: s, go }: { run: RunState; go: (t: 'jobs' | 'resume'
         </div>
       ) : (
         <>
+          <p className="fine">Going to sleep costs about {E.moraleWear(s)} morale and {Math.round(E.patienceWear(s))} patience. The higher your morale, the faster it drops.</p>
           <div className="actions">
             {ahead && <ActionCard hot icon="search" title={`Prepare for ${E.companyName(ahead.listing.company)}`} text="Learn how they interview" cost={`1 slot, ${E.COST.prep} energy`} dim={out} onClick={() => dispatch({ type: 'prep', listing: ahead.listing.id })} />}
             <ActionCard icon="moon" title="Rest" text={`Energy +${E.restGain(s)}, morale +7`} cost="1 slot" dim={out} onClick={() => dispatch({ type: 'rest' })} />
-            <ActionCard coach="chores" icon="broom" title="Do chores" text="Patience +15" cost={`1 slot, ${E.COST.chores} energy`} dim={out} onClick={() => dispatch({ type: 'chores' })} />
+            <ActionCard coach="chores" icon="broom" title="Do chores" text={E.chorePay(s) ? `${money(E.chorePay(s))} and patience +15` : 'Patience +15. Already paid tonight'} cost={`1 slot, ${E.COST.chores} energy`} dim={out} onClick={() => dispatch({ type: 'chores' })} />
             <ActionCard icon="doc" title="Edit your resume" text={`${s.bullets.length} of 4 lines used`} cost={`1 slot, ${E.COST.resume} energy`} dim={out} onClick={() => go('resume')} />
             <ActionCard icon="chat" title="Message someone" text={s.contacts.length ? `${s.contacts.length} contact${s.contacts.length > 1 ? 's' : ''}` : 'Meet people at events first'} cost={`1 slot, ${E.COST.message} energy`} dim={out || !s.contacts.length} onClick={() => go('people')} />
             <EveningCards run={s} go={() => go('life')} />

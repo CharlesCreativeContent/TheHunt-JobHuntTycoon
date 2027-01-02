@@ -2,7 +2,7 @@ import { BOT_INTERVIEWERS, BOT_TELLS, GHOST_BLURBS, GROUP, HARD, BLURBS, BULLET,
 import { AI_BAR, DRAFT, GHOST_SHARE, SCREENER } from './ai'
 import { changeRep, clamp, milestone, mod, multi } from './helpers'
 import { makeDrill } from './drills'
-import { rollHints, saveChance } from './social'
+import { retryChance, rollHints, saveChance } from './social'
 import { int, pick, roll, sample, shuffle } from './rng'
 import type { Application, GameKind, InterviewState, Listing, MiniGame, PathId, RunState, Style } from './types'
 
@@ -182,7 +182,7 @@ export function makeInterview(s: RunState, target: InterviewState['target'], com
   const interviewer = pick(s, (game?.kind ?? kind) === 'bot' ? BOT_INTERVIEWERS : INTERVIEWERS)
   const played = game ?? makeGame(s, kind, s.path)
   const luck = saveChance(s)
-  return { target, company, title, interviewer, game: played, hints: rollHints(s), saves: played.rounds.map(() => roll(s, luck)) }
+  return { target, company, title, interviewer, game: played, hints: rollHints(s), saves: played.rounds.map(() => roll(s, luck)), retry: roll(s, retryChance(s)) }
 }
 
 /** First rounds read the room, or the bot in New Game+. Finals ask for a story or test the work. */

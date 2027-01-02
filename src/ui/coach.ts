@@ -1,4 +1,4 @@
-import type { RunState } from '../engine'
+import { depositFor, type RunState } from '../engine'
 
 export interface Tip { text: string; target?: string }
 /** The guided first two days: one idea at a time, then it gets out of the way. Returns null when there is nothing left to teach. */
@@ -11,7 +11,7 @@ export function coach(s: RunState): Tip | null {
       if (!fresh.apply && s.listings.length) return { text: 'Your day has four time slots, shown as dots at the bottom. Spend the first one on applications. Open Jobs and tap Quick Apply.', target: 'jobs' }
       if (s.applyCredit > 0 && s.listings.length) return { text: 'The next one is free: one slot covers a few applications, so send another. Green tags are things your resume already shows.', target: 'jobs' }
       if (s.slots <= 0) return { text: 'You still have free applications, for today only. Searching for more listings is free too.', target: 'jobs' }
-      if (!fresh.gig) return { text: 'Replies take a day or two. Until then, earn money. A place of your own takes a deposit of about $23,000. It sounds like a lot, and it gets faster. Pick one of today\'s gigs.', target: 'gig' }
+      if (!fresh.gig) return { text: `Replies take a day or two. Until then, earn money. A place of your own takes a deposit of about $${(Math.round(depositFor(s, 0.86) / 100) * 100).toLocaleString('en-US')}. It sounds like a lot, and it gets faster. Pick one of today's gigs.`, target: 'gig' }
       return { text: 'Use what is left of the day. Another gig is safe money, or search the board for new listings.', target: 'gig' }
     }
     if (s.slots === 4) return { text: 'Use every slot for three days in a row, and momentum gives you a boost. An empty evening breaks the streak.' }
