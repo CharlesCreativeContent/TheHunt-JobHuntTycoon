@@ -4,11 +4,14 @@
   --gold: #e39a1c; --teal: #1f8a86; --rose: #d1495b; --violet: #6a5fb0;
   --display: 'Grandstander Variable', 'Trebuchet MS', sans-serif; --body: 'Figtree Variable', system-ui, sans-serif;
   --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px);
+  --foot: 0px; --tall: calc(100dvh - var(--foot));
   color-scheme: light;
 }
+/* The free Netlify plan adds a badge in the bottom right corner. It gets its own strip, so it never covers a button. */
+:root:has(#nl-badge-frame) { --foot: 64px; } body { padding-bottom: var(--foot); }
 .night { --ink: #f3eefc; --soft: #bdb6dc; --bg: #25244c; --card: #35346a; --line: #4b4a88; --pop: #ffd166; --pop-ink: #2b1a05; --link: #8ee6d5; --well: #1d1c3e; --gold: #ffc64d; --teal: #5fd3c2; --rose: #ff7f8e; --violet: #b0a4f5; color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; }
-html { background: #1d2b3a; -webkit-text-size-adjust: 100%; }
+html { scroll-padding-bottom: var(--foot); background: #1d2b3a; -webkit-text-size-adjust: 100%; }
 html[data-text='2'] { font-size: 115%; } html[data-text='3'] { font-size: 130%; }
 body { font: 1rem/1.45 var(--body); color: var(--ink); background: #1d2b3a; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
 button, input { font: inherit; color: inherit; }
@@ -43,5 +46,5 @@ section { display: grid; gap: 10px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 textarea { font: 14px/1.4 ui-monospace, Menlo, monospace; width: 100%; padding: 10px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); color: var(--ink); resize: vertical; }
 .error { color: #b02a3b; font-weight: 650; }
-.crash { min-height: 100dvh; display: grid; align-content: center; gap: 16px; padding: 28px 24px; max-width: 480px; margin: auto; color: #f4f7f6; } .crash h1 { color: #ffd166; font-size: 2.2rem; }
+.crash { min-height: var(--tall); display: grid; align-content: center; gap: 16px; padding: 28px 24px; max-width: 480px; margin: auto; color: #f4f7f6; } .crash h1 { color: #ffd166; font-size: 2.2rem; }
 .crash .confirm { background: #fdfefc; color: #1d2b3a; } .crash .note { color: #cfe3e6; }

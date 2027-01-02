@@ -8,7 +8,8 @@ export type SkillId =
   | 'design' | 'writing' | 'video'
 export type Trait = 'metrics' | 'teamwork' | 'speed' | 'care'
 export type Tone = 'plain' | 'formal' | 'buzzword'
-export type Interest = 'baking' | 'hiking' | 'gaming' | 'music' | 'plants' | 'trivia'
+/** A key of INTERESTS. */
+export type Interest = string
 
 /** Numeric modifiers. Lessons, friends, and lucky breaks all add into one of these. */
 export type ModKey =
@@ -17,9 +18,13 @@ export type ModKey =
   | 'study' | 'reply' | 'interview' | 'routineSlots' | 'applyBatch'
   | 'boardSize' | 'patienceDrain' | 'social' | 'warmContacts'
   | 'rejectionMorale' | 'rejectionStudy' | 'lieSafe' | 'xp'
-  | 'stressWork' | 'standingDecay' | 'workOutput' | 'salary'
+  | 'dayMorale' | 'stressWork' | 'standingDecay' | 'workOutput' | 'salary'
+  | 'startPerf' | 'startStanding' | 'politics' | 'weekRest' | 'eveningSlots' | 'rivalPace' | 'promo' | 'teamCare' | 'teamWork' | 'parachute'
+  | 'daySlots' | 'nightSlots' | 'deepSafe' | 'secondTake' | 'inbound' | 'sponsor'
 export type Difficulty = 'gentle' | 'standard' | 'tough'
 export type Mods = Partial<Record<ModKey, number>>
+/** Things that multiply a result, as a share on top of 1. See engine/helpers.ts `multi`. */
+export type Multis = Partial<Record<'pay' | 'study' | 'charm' | 'rest' | 'work', number>>
 
 export interface Effect {
   cash?: number
@@ -96,9 +101,12 @@ export interface Contact {
   warmth: number
   usedDay: number
   look: number
+  /** Evenings you have written to them. Enough of those and they are a friend, with a couch. */
+  talks: number
 }
 
-export type AutomationId = 'alerts' | 'templates' | 'autoapply' | 'referrals' | 'sidegig'
+/** A key of ROUTINES. */
+export type AutomationId = string
 
 export interface Apartment {
   id: number
@@ -117,21 +125,29 @@ export interface Guest {
   look: number
   topics: Interest[]
   result: null | 'hit' | 'miss'
+  /** How it went, in words. */
+  reply?: string
+  /** Openers a hint has ruled out. */
+  out?: Interest[]
+  /** It was the wrong opener, and charm carried it. */
+  saved?: boolean
 }
 export interface Networking {
   title: string
   social: number
   guests: Guest[]
+  hints?: number
 }
 
 export type GameKind = 'bot' | 'room' | 'star' | 'skill' | 'group'
 export type Style = 'concise' | 'story' | 'evidence' | 'buzz'
-export interface RoomRound { mood: string; tell: string; question: string; replies: { style: Style; text: string }[] }
+/** `blind` hides what kind of answer each one is. */
+export interface RoomRound { blind?: true; mood: string; tell: string; question: string; replies: { style: Style; text: string }[] }
 export interface StarRound { prompt: string; cards: { part: string; text: string }[] }
 export interface QuizRound { prompt: string; code?: string; options: string[]; answer: number; why: string }
 export interface GroupRound { speaker: string; look: number; line: string; replies: { text: string; value: number }[]; why: string }
 /** An interview with a bot. It likes one style until it updates itself. `mood` is the key into MOODS. */
-export interface BotRound { mood: string; tell: string; version: string; updated: boolean; question: string; replies: { style: Style; text: string }[] }
+export interface BotRound { blind?: true; mood: string; tell: string; version: string; updated: boolean; question: string; replies: { style: Style; text: string }[] }
 export type MiniGame =
   | { kind: 'bot'; rounds: BotRound[] }
   | { kind: 'group'; rounds: GroupRound[] }
@@ -146,6 +162,10 @@ export interface InterviewState {
   title: string
   interviewer: string
   game: MiniGame
+  /** Wrong answers you can rule out, from People skill. */
+  hints?: number
+  /** The rounds where charm turns a wrong answer into a right one. Decided before you sit down. */
+  saves?: boolean[]
 }
 
 export type ChallengeGoal = 'apply' | 'study' | 'chat' | 'gig' | 'interviewWin'
@@ -224,9 +244,12 @@ export interface Career {
   hopOffer: string | null
 }
 
-export type Phase = 'drill' | 'break' | 'event' | 'morning' | 'day' | 'night' | 'interview' | 'networking' | 'negotiate' | 'story' | 'review' | 'movein' | 'ended'
+export interface Match { name: string; look: number; kind: string }
+
+export type Phase = 'drill' | 'break' | 'event' | 'morning' | 'day' | 'night' | 'interview' | 'networking' | 'negotiate' | 'story' | 'review' | 'movein' | 'stage' | 'ended'
 export type EndReason = 'time' | 'patience' | 'burnout' | 'laidoff' | 'executive' | 'quit'
 
+export interface Job { listing: Listing; startDay: number; owed: number }
 export interface RunState {
   v: number
   id: string
@@ -261,9 +284,17 @@ export interface RunState {
   contacts: Contact[]
   rep: Record<string, number>
   routines: { owned: AutomationId[]; active: AutomationId[] }
+  /** Days or weeks each routine has been running. */
+  routineDays: Record<string, number>
+  /** How often other things were done by hand, for unlocking routines. */
+  done: Record<string, number>
+  /** The room theme whose bonus counts. Changes overnight. */
+  room: string | null
   counts: { browse: number; apply: number; gig: number; study: number; chat: number; interviewWin: number; rejected: number }
   apartments: Apartment[]
-  job: { listing: Listing; startDay: number; owed: number } | null
+  job: Job | null
+  /** More jobs next to the first one. Each takes a slot. */
+  sideJobs: Job[]
   networking: Networking | null
   networkingDay: number
   interview: InterviewState | null
@@ -299,6 +330,16 @@ export interface RunState {
   /** Full days in a row, and whether today still counts as one. */
   streak: number
   fullDay: boolean
+  /** Who you moved in with for the second month, when it isn't the friend you started with. */
+  host: { name: string; look: number; interest: Interest } | null
+  /** Things bought in the store. */
+  gear: string[]
+  /** Sessions of each hobby. */
+  hobbies: Record<string, number>
+  online: { followers: number; posted: number }
+  /** People to ask out, and the one you did. `last` is when you last spent an evening together. */
+  matches: Match[]
+  partner: (Match & { bond: number; last: number }) | null
   /** Parts of the friend's story seen before this run, and during it. */
   story: { base: number; seen: number }
   negotiation: Negotiation | null
@@ -311,7 +352,7 @@ export type Action =
   | { type: 'choose'; index: number }
   | { type: 'startDay' }
   | { type: 'goHome' }
-  | { type: 'sleep' }
+  | { type: 'sleep'; room?: string }
   | { type: 'browse' }
   | { type: 'apply'; listing: number }
   | { type: 'gig'; shift?: string }
@@ -321,10 +362,14 @@ export type Action =
   | { type: 'finishDrill'; right: boolean }
   | { type: 'viewApartments' }
   | { type: 'signLease'; apartment: number }
-  | { type: 'enterAct2' }
+  /** `job` is the listing to build a career on. The others carry on as side jobs. */
+  | { type: 'hint'; guest: number }
+  | { type: 'enterAct2'; job?: number }
+  | { type: 'quitJob'; listing: number }
   | { type: 'startInterview'; listing: number }
   | { type: 'finishInterview'; score: number }
-  | { type: 'acceptOffer'; listing: number }
+  /** `quit` is a job to leave for this one. Without it, you keep them all. */
+  | { type: 'acceptOffer'; listing: number; quit?: number }
   | { type: 'declineOffer'; listing: number }
   | { type: 'haggle'; listing: number }
   | { type: 'negotiate'; move: NegotiationMove }
@@ -351,6 +396,14 @@ export type Action =
   | { type: 'takeHop' }
   | { type: 'recruiterCall' }
   | { type: 'upgradeHome' }
+  | { type: 'moveCouch'; contact: number | null }
+  | { type: 'buyGear'; id: string }
+  | { type: 'hobby'; id: string }
+  | { type: 'post'; style: 'advice' | 'story' | 'hot' }
+  | { type: 'findDates' }
+  | { type: 'askOut'; match: number }
+  | { type: 'date'; idea: number }
+  | { type: 'breakUp' }
   | { type: 'endRun' }
 
 export interface Meta {

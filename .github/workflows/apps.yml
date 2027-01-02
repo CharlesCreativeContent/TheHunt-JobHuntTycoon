@@ -1,0 +1,61 @@
+name: Apps
+# Slow, so not on pull requests. Start it by hand from the Actions tab, or merge to main.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    concurrency: { group: 'apps-android-${{ github.ref }}', cancel-in-progress: true }
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run mobile:sync
+      - run: ./gradlew assembleDebug bundleRelease lintDebug --console=plain
+        working-directory: android
+      - uses: actions/upload-artifact@v5
+        with: { name: the-hunt-android-test-app, path: android/app/build/outputs/apk/debug/app-debug.apk }
+      - name: Start an emulator
+        run: |
+          export ANDROID_AVD_HOME=$HOME/.android/avd # Both tools must look for the phone in the same place
+          mkdir -p $ANDROID_AVD_HOME
+          sudo chmod 666 /dev/kvm
+          sdk=$ANDROID_HOME/cmdline-tools/latest/bin
+          $sdk/sdkmanager emulator platform-tools "system-images;android-36;google_apis;x86_64" < /dev/null > /dev/null
+          echo no | $sdk/avdmanager create avd -n phone -k "system-images;android-36;google_apis;x86_64" -d pixel_7
+          df -h / | tail -1
+          nohup $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          for _ in $(seq 120); do
+            if [ "$($ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed 2>/dev/null)" = 1 ]; then echo "started after $SECONDS seconds"; exit 0; fi
+            kill -0 $! 2>/dev/null || { echo "the emulator stopped"; break; }
+            sleep 5
+          done
+          tail -60 emulator.log; $ANDROID_HOME/platform-tools/adb devices -l; exit 1
+      - run: $ANDROID_HOME/platform-tools/adb install android/app/build/outputs/apk/debug/app-debug.apk
+      - run: npx tsx tests/native/android.ts
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with: { name: android-screens, path: tests/native/output, if-no-files-found: ignore }
+  ios:
+    runs-on: macos-26
+    concurrency: { group: 'apps-ios-${{ github.ref }}', cancel-in-progress: true }
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run mobile:sync
+      - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO -quiet
+      - run: tests/native/ios.sh build/ios/Build/Products/Debug-iphonesimulator/App.app
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with: { name: ios-screens, path: tests/native/output, if-no-files-found: ignore }

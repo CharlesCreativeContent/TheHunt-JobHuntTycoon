@@ -7,7 +7,7 @@ import { Avatar, FRIEND_LOOK } from '../scenes/Person'
 import { useGame } from '../store'
 
 const ENDINGS: Record<EndReason, [name: string, hint: string]> = {
-  time: ['Thirty days', 'Run out of time on the couch'], patience: ['Time to go', 'Run out of patience, and not your own'], burnout: ['You burned out', 'Work too much'],
+  time: ['Out of days', 'Run out of time on the couch'], patience: ['Time to go', 'Run out of patience, and not your own'], burnout: ['You burned out', 'Work too much'],
   laidoff: ['Laid off, again', 'Lose a job you fought for'], executive: ['The corner office', 'Climb all the way'], quit: ['You called it early', 'Walk away'],
 }
 const TABS = ['Achievements', 'Friends', 'Runs', 'Endings'] as const

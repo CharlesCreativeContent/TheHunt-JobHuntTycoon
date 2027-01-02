@@ -1,3 +1,5 @@
+import { EXTRA_GROUP } from './interviews-extra'
+
 export const RIVAL_STYLES = [
   { id: 'early', text: 'Is always already in the meeting' },
   { id: 'loud', text: 'Repeats your idea, louder' },
@@ -33,4 +35,5 @@ export const GROUP: { line: string; best: string; ok: string; bad: string; why: 
   { line: 'Could someone take notes?', best: 'I will, and I will read back what we decided at the end.', ok: 'I can if nobody else wants to.', bad: '(Look at the youngest person.)', why: 'Notes are quiet power.' },
   { line: 'So, in conclusion... what was our conclusion?', best: 'Three points: cheaper, sooner, and who owns it. Did I miss any?', ok: 'I think we mostly agreed.', bad: 'That teamwork is important.', why: 'A clear summary makes the group look good.' },
   { line: 'I was told there would be lunch.', best: 'Same. Let us land this by noon and go find it.', ok: 'Can we focus, please?', bad: 'There is no lunch. There was never lunch.', why: 'A little warmth, a clear deadline.' },
+  ...EXTRA_GROUP,
 ]

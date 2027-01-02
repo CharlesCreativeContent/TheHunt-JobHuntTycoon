@@ -3,7 +3,7 @@ import { lessonStatus } from '../../engine'
 import { Page } from '../bits'
 import { buyLesson, useGame } from '../store'
 
-const BRANCH = { mind: 'Head', hustle: 'Hustle', people: 'People' } as const
+const BRANCH = { mind: 'Head', hustle: 'Hustle', people: 'People', climb: 'The climb' } as const
 export function Lessons({ suggest, onBack, onNext }: { suggest: string | null; onBack: () => void; onNext: () => void }) {
   const { meta, run } = useGame()
   return (
@@ -12,6 +12,7 @@ export function Lessons({ suggest, onBack, onNext }: { suggest: string | null; o
       {(Object.keys(BRANCH) as (keyof typeof BRANCH)[]).map((b) => (
         <section key={b}>
           <h2>{BRANCH[b]}</h2>
+          {b === 'climb' && <p className="fine">For life after the couch. These start to matter once you have your own front door.</p>}
           <div className="lessons">
             {LESSONS.filter((l) => l.branch === b).map((l) => {
               const s = lessonStatus(meta, l.id)

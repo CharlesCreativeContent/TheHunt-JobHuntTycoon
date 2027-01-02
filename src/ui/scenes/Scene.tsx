@@ -16,6 +16,8 @@ export interface SceneProps {
   look: Look
   friend?: string
   friendFace?: Face
+  /** Someone else whose couch it is now, with the colors of their place. */
+  host?: { name: string; look: number; rug: string; couch: string } | null
   /** Hides the friend, for example when you are alone in the room. */
   alone?: boolean
   mood?: Face
@@ -23,6 +25,13 @@ export interface SceneProps {
   /** You are up and about instead of sitting. */
   standing?: boolean
   asleep?: boolean
+  /** Stretched out on the couch. */
+  lounging?: boolean
+  /** Where you stand, if not in the usual spot, and how far you lean. */
+  spot?: number
+  lean?: number
+  /** Faces the other way. */
+  flip?: boolean
   weather?: Weather
   /** Things the room has collected. */
   notes?: number
@@ -61,7 +70,7 @@ export const Scene = memo(function Scene(p: SceneProps) {
   const glow = p.place === 'flat' || p.place === 'loft' ? 62 : 352
   return (
     <svg ref={box} className={`scene${p.still ? ' still' : ''}`} viewBox={`${view.left} ${view.top} ${w} ${h}`} role="img"
-      aria-label={p.place === 'street' ? 'You, out in the city' : work ? 'Your desk at the office' : p.place === 'couch' ? `${FRIEND[p.friend ?? 'sam'].name}'s living room` : 'Your own home'}
+      aria-label={p.place === 'street' ? 'You, out in the city' : work ? 'Your desk at the office' : p.place === 'couch' ? `${p.host?.name ?? FRIEND[p.friend ?? 'sam'].name}'s living room` : 'Your own home'}
       style={{ ['--trim' as string]: work ? '#eef3f6' : p.theme.trim, ['--accent' as string]: p.theme.accent }}>
       <defs><radialGradient id={`${id}g`}><stop offset="0" stopColor="#ffdf8f" stopOpacity=".55" /><stop offset="1" stopColor="#ffdf8f" stopOpacity="0" /></radialGradient></defs>
       <Place {...p} view={view} />

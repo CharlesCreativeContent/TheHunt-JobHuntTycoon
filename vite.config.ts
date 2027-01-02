@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
 
 /** Emits a service worker that precaches every built file, so the web app plays offline. */
@@ -26,9 +27,13 @@ e.respondWith(caches.match(r,{ignoreVary:true}).then(m=>m||fetch(r)))});`,
   }
 }
 
+/** The live site's content policy, so the browser tests run under the same rules. */
+const policy = readFileSync('netlify.toml', 'utf8').match(/Content-Security-Policy = "(.+)"/)![1]
+
 export default defineConfig({
   base: './', // relative paths, so the same build runs on any host and inside Capacitor
   plugins: [react(), offline()],
+  preview: { headers: { 'Content-Security-Policy': policy } },
   build: { target: 'es2022' },
   test: { include: ['tests/**/*.test.ts'] },
 })

@@ -1,3 +1,4 @@
+import { BOND, HOBBY_LEVELS } from './life'
 import type { Meta, RunState } from '../engine/types'
 
 export interface Achievement { id: string; name: string; text: string; tickets: number; test: (run: RunState | null, meta: Meta) => boolean }
@@ -12,6 +13,11 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'ghost', name: 'Haunted', text: 'Be ignored by 5 companies in one run', tickets: 2, test: (r) => (r?.apps.filter((a) => a.status === 'ghosted').length ?? 0) >= 5 },
   { id: 'honest', name: 'Nothing but the truth', text: 'Take a job with no stretched claims', tickets: 3, test: (r) => !!r?.apps.some((a) => a.status === 'hired' && !a.lies) },
   { id: 'people', name: 'People person', text: 'Know 6 people in one run', tickets: 3, test: (r) => (r?.contacts.length ?? 0) >= 6 },
+  { id: 'host', name: 'A friend of a friend', text: 'Move in with somebody you met this run', tickets: 4, test: (r) => !!r?.host },
+  { id: 'hobby', name: 'Has a thing', text: 'Take a hobby to level 5', tickets: 4, test: (r) => !!r && Object.values(r.hobbies).some((n) => n >= HOBBY_LEVELS[4]) },
+  { id: 'famous', name: 'Thrilled to announce', text: 'Reach 5,000 followers in one run', tickets: 4, test: (r) => (r?.online.followers ?? 0) >= 5000 },
+  { id: 'love', name: 'In it for good', text: 'Reach the last stage with a partner', tickets: 4, test: (r) => (r?.partner?.bond ?? 0) >= BOND[2].at },
+  { id: 'gear', name: 'Retail therapy', text: 'Own 6 things from the store at once', tickets: 3, test: (r) => (r?.gear.length ?? 0) >= 6 },
   { id: 'machine', name: 'Well-oiled', text: 'Run 3 routines at once', tickets: 3, test: (r) => (r?.routines.active.length ?? 0) >= 3 },
   { id: 'gigs', name: 'Will carry boxes', text: 'Work 20 gigs in one run', tickets: 2, test: (r) => (r?.counts.gig ?? 0) >= 20 },
   { id: 'skill6', name: 'Getting good', text: 'Raise any skill to 6', tickets: 2, test: (r) => !!r && Object.values(r.skills).some((v) => v >= 6) },

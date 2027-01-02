@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { ACHIEVEMENT } from '../content'
-import { CATALOG, DEFAULT_THEME, ITEM } from '../economy/catalog'
+import { DEFAULT_THEME, ITEM } from '../economy/catalog'
 import { buy, credit, migrateWallet, newWallet, type Wallet } from '../economy/wallet'
 import * as E from '../engine'
 import type { Action, Meta, PathId, RunState } from '../engine'
@@ -73,7 +73,8 @@ export async function loadGame() {
 export function dispatch(action: Action) {
   const prev = state.run
   if (!prev || state.elsewhere) return
-  const run = E.reduce(prev, action)
+  // The room you sleep in is the one whose bonus counts tomorrow.
+  const run = E.reduce(prev, action.type === 'sleep' ? { ...action, room: roomInUse(state) } : action)
   if (run === prev) return
   let meta = E.recordRun(state.meta, run)
   const won = E.newAchievements(meta, run)
@@ -89,7 +90,7 @@ export function startRun(path: PathId, friend: string, twist: string | null = nu
   clearFx()
   if (state.meta.runs) keepSaves()
   const daily = [state.run, state.parked].find((r) => r?.daily && !r.end) ?? null
-  set({ parked: daily, run: E.newRun(state.meta, path, friend, (Math.random() * 2 ** 31) | 0, { difficulty: state.settings.difficulty, twist, ai }) })
+  set({ parked: daily, run: E.newRun(state.meta, path, friend, (Math.random() * 2 ** 31) | 0, { difficulty: state.settings.difficulty, twist, ai, room: roomInUse(state) }) })
 }
 /** Starts a daily couch. Your own run waits until it is over. */
 export function startDaily(date: string) {
@@ -143,9 +144,10 @@ export function importSave(text: string): boolean {
   }
 }
 
-/** Current room colors, falling back if a saved theme no longer exists or isn't owned. */
-export function themeColors(g: Game) {
+/** The room in use, falling back if a saved theme no longer exists or isn't owned. */
+export function roomInUse(g: Game) {
   const id = g.settings.theme
   const ok = ITEM[id]?.theme && (ITEM[id].price === 0 || g.wallet.owned.includes(id))
-  return (ok ? ITEM[id] : CATALOG[0]).theme!
+  return ok ? id : DEFAULT_THEME
 }
+export const themeColors = (g: Game) => ITEM[roomInUse(g)].theme!

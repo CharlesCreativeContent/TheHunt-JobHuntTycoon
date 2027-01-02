@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { FRIEND, PATHS, SKILLS } from '../../content'
-import { AI_ERA, AI_XP, DIFFICULTIES, nextFriend, TWISTS, type PathId } from '../../engine'
-import { Page } from '../bits'
+import { AI_ERA, AI_XP, DEPOSIT, DIFFICULTIES, nextFriend, TWISTS, type PathId } from '../../engine'
+import { money, Page } from '../bits'
 import { Avatar } from '../scenes/Person'
 import { Creator } from './Creator'
 import { Scene } from '../scenes/Scene'
@@ -40,6 +40,7 @@ export function NewRun({ onBack, onStart }: { onBack: () => void; onStart: () =>
         <div className="friend-scene"><Scene place="couch" time="day" friend={friend.id} friendFace="happy" mood="happy" look={g.settings.look} theme={themeColors(g)} /></div>
         <div><h2>You are staying with {friend.name}</h2><p>It is {friend.home}.</p><ul><li>{friend.perk}</li><li>{friend.quirk}</li></ul></div>
       </div>
+      {!g.meta.runs && <section className="card plan"><h2>Sixty days, four things</h2><ol><li><b>Get hired.</b> Send applications by day and study at night.</li><li><b>Save about {money(DEPOSIT * 0.86)}.</b> That is a deposit. Gigs, paydays, and multipliers add up.</li><li><b>Earn a second month.</b> After day 30 you need a patient host, or a friend with a couch.</li><li><b>Get your own front door.</b> Then the climb to the top begins.</li></ol></section>}
       <section className="card look-card"><Avatar look={g.settings.look} face="happy" size={76} /><div><h2>This is you</h2><p>Make yourself at home.</p></div><button className="secondary" onClick={() => setDressing(true)}>Change look</button></section>
       {g.meta.wins > 0 && <>
         <h2>Which job market?</h2>

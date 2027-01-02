@@ -5,12 +5,13 @@ import './ui/styles/index.css'
 import { App } from './ui/App'
 import { setHidden, unlock } from './platform/audio'
 import { startInput } from './platform/input'
-import { onVisibility, startPlatform } from './platform/lifecycle'
+import { hideLaunch, onVisibility, startPlatform } from './platform/lifecycle'
 import { loadGame } from './ui/store'
 
 startPlatform()
 startInput()
-for (const e of ['pointerup', 'keydown']) addEventListener(e, unlock, { passive: true })
+// Phones disagree about which of these counts as a tap.
+for (const e of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(e, unlock, { passive: true, capture: true })
 onVisibility((v) => setHidden(!v))
-void loadGame()
+void loadGame().finally(hideLaunch)
 createRoot(document.getElementById('root')!).render(<App />)

@@ -33,9 +33,44 @@ const volume = { music: 0.6, effects: 0.8 }
 /** `soft` is for dialogue. `rush` goes from 0 to 1 as time runs out. */
 const feel = { soft: false, rush: 0 }
 
+/** Everything is mixed up to the level of other games, because phone speakers are small. */
+const LOUD = { music: 3.8, effects: 2.4 }
+/** The last look at the clock, to notice sound that claims to run but stands still. */
+const seen = { at: 0, clock: -1, tries: 0 }
+/** A sound asked for while the browser was still waking up. */
+let waiting: Sound | null = null
+
+/** With music on, an iPhone plays it even on silent, like other games. With music off, it leaves your own music alone. */
+function claim() {
+  const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession
+  try { if (session) session.type = volume.music > 0 ? 'playback' : 'ambient' } catch { /* The phone decides. */ }
+}
+function wake() {
+  const c = ctx
+  if (!c || document.hidden) return
+  void c.resume().then(() => { const s = waiting; waiting = null; if (s && c === ctx) play(s) }).catch(() => {})
+}
+/** Call this from every tap and key press. Phones start sound paused, and pause it again after a call or an alarm. */
 export function unlock() {
-  // iPhones also use a state named "interrupted", after a call or an alarm. Any tap brings the sound back.
-  if (ctx) { if (ctx.state !== 'running' && ctx.state !== 'closed' && !document.hidden) void ctx.resume().catch(() => {}); return }
+  const now = Date.now()
+  if (ctx && ctx.state !== 'closed') {
+    const frozen = ctx.state !== 'running' || ctx.currentTime === seen.clock
+    if (now - seen.at < 1000) { if (ctx.state !== 'running') wake(); return }
+    Object.assign(seen, { at: now, clock: ctx.currentTime, tries: frozen ? seen.tries + 1 : 0 })
+    if (!frozen) return
+    if (seen.tries < 3) return wake()
+    // It won't wake up. Start over with a new one.
+    void ctx.close().catch(() => {})
+    ctx = null
+  }
+  Object.assign(seen, { at: now, clock: -1, tries: 0 })
+  claim()
+  start()
+  wake()
+}
+/** What the sound is doing, for the test in Settings. */
+export const soundState = () => (!ctx ? 'none' : ctx.state === 'running' ? 'on' : 'blocked')
+function start() {
   const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
   if (!Ctx) return
   try { ctx = new Ctx() } catch { return }
@@ -43,7 +78,7 @@ export function unlock() {
   out.threshold.value = -16
   out.connect(ctx.destination)
   music = ctx.createGain(); effects = ctx.createGain(); room = ctx.createGain()
-  music.gain.value = level(); effects.gain.value = volume.effects * 0.6; room.gain.value = 0.22
+  music.gain.value = level(); effects.gain.value = volume.effects * 0.6 * LOUD.effects; room.gain.value = 0.22
   music.connect(out); effects.connect(out)
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
   const d = noise.getChannelData(0)
@@ -56,7 +91,7 @@ export function unlock() {
   next = ctx.currentTime + 0.1
   timer ??= setInterval(schedule, 60)
 }
-const level = () => volume.music * (feel.soft ? 0.27 : 0.5)
+const level = () => volume.music * (feel.soft ? 0.27 : 0.5) * LOUD.music
 export function setFeel(soft: boolean, rush: number) {
   feel.soft = soft; feel.rush = rush
   if (ctx) music.gain.setTargetAtTime(level(), ctx.currentTime, 0.4)
@@ -64,8 +99,9 @@ export function setFeel(soft: boolean, rush: number) {
 export function setVolume(m: number, e: number) {
   volume.music = m; volume.effects = e
   if (!ctx) return
+  claim()
   music.gain.setTargetAtTime(level(), ctx.currentTime, 0.1)
-  effects.gain.setTargetAtTime(e * 0.6, ctx.currentTime, 0.05)
+  effects.gain.setTargetAtTime(e * 0.6 * LOUD.effects, ctx.currentTime, 0.05)
 }
 export function setTrack(t: Track | null) {
   if (t === track) return
@@ -74,7 +110,7 @@ export function setTrack(t: Track | null) {
   if (ctx) next = Math.max(next, ctx.currentTime + 0.35)
 }
 /** Goes quiet when the app is hidden, and picks up again when it is back. */
-export const setHidden = (hidden: boolean) => void (hidden ? ctx?.suspend() : ctx?.resume())?.catch(() => {})
+export const setHidden = (hidden: boolean) => { if (hidden) { waiting = null; void ctx?.suspend().catch(() => {}) } else wake() }
 
 function note(to: AudioNode, at: number, n: number, len: number, vol: number, type: OscillatorType = 'triangle', attack = 0.008, cut = 3200) {
   const c = ctx!
@@ -134,7 +170,8 @@ function schedule() {
 const run = (at: number, notes: number[], gap: number, len: number, vol: number, type: OscillatorType = 'triangle') => notes.forEach((n, i) => note(effects, at + i * gap, n, len, vol, type, 0.005, 5000))
 
 export function play(sound: Sound) {
-  if (!ctx || ctx.state !== 'running' || volume.effects === 0) return
+  if (!ctx || volume.effects === 0) return
+  if (ctx.state !== 'running') { waiting = sound; return }
   const t = ctx.currentTime + 0.005
   switch (sound) {
     case 'tap': note(effects, t, 76, 0.06, 0.1, 'sine'); hiss(effects, t, 0.02, 0.05, 3000); break

@@ -1,3 +1,4 @@
+import { shareText } from '../../platform/share'
 import { useState } from 'react'
 import { FRIEND, PATHS } from '../../content'
 import * as E from '../../engine'
@@ -15,11 +16,10 @@ export function ShareResult({ date }: { date: string }) {
   const text = E.shareText(date, result)
   const share = async () => {
     try {
-      // Phones get their own share sheet. Everything else copies.
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ text })
+      if (await shareText(text)) return
       await navigator.clipboard.writeText(text)
       setDone('copied')
-    } catch (e) { if ((e as Error).name !== 'AbortError') setDone('shown') }
+    } catch { setDone('shown') }
   }
   return (
     <div className="share">

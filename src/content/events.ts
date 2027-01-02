@@ -1,6 +1,7 @@
 import type { GameEvent } from '../engine/types'
 import { AI_EVENTS } from './ai'
 import { MORE_EVENTS } from './events-more'
+import { NIGHT_EVENTS } from './events-night'
 
 export const EVENTS: GameEvent[] = [
   { id: 'fridge', act: 1, title: 'The last yogurt', text: 'You ate the last yogurt. It had a name on it. The name was not yours.', choices: [
@@ -18,7 +19,7 @@ export const EVENTS: GameEvent[] = [
   { id: 'parent', act: 1, title: 'A call from home', text: '"So, how is the job search?" There is a long, loving pause.', choices: [
     { label: 'Tell the truth', chance: 0.7, result: 'It goes better than you feared. A little money arrives "for groceries".', effect: { cash: 40, morale: 8 }, fail: { result: 'You get a list of your cousin’s accomplishments.', effect: { morale: -6 } } },
     { label: '"It is going great!"', result: 'You hang up and lie on the floor briefly.', effect: { morale: -3, energy: 3 } } ] },
-  { id: 'neighbor', act: 1, title: 'Couch, fourth floor, no elevator', text: 'A neighbor is moving out today and looks at you with hope.', choices: [
+  { id: 'neighbor', act: 1, title: 'Couch, fourth floor, no elevator', text: 'A neighbor is moving out tonight and looks at you with hope.', choices: [
     { label: 'Help for cash', result: 'The couch wins two rounds. You win the third.', effect: { cash: 55, energy: -22 } },
     { label: 'Hold the door', result: 'You are an excellent door holder.', effect: { morale: 2 } } ] },
   { id: 'ex', act: 1, title: 'Your old company is hiring', text: 'Your exact job, reposted, with a ping-pong table listed as salary.', choices: [
@@ -68,6 +69,7 @@ export const EVENTS: GameEvent[] = [
     { label: 'Campaign', chance: 0.55, result: 'A parking space and a laminated photo.', effect: { standing: 10 }, fail: { result: 'The coffee machine gives a better speech.', effect: { standing: -2, stress: 4 } } },
     { label: 'Vote for the machine', result: 'It earned this.', effect: { stress: -6 } } ] },
   ...MORE_EVENTS,
+  ...NIGHT_EVENTS,
   ...AI_EVENTS,
 ]
 export const EVENT = Object.fromEntries(EVENTS.map((e) => [e.id, e])) as Record<string, GameEvent>

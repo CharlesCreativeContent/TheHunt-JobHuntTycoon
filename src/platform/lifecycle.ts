@@ -1,5 +1,6 @@
 import { App } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
+import { SplashScreen } from '@capacitor/splash-screen'
 
 type Back = () => boolean
 const handlers: Back[] = []
@@ -30,6 +31,10 @@ export function onUpdate(callback: () => void): () => void {
   tell = callback
   if (updated) callback()
   return () => { tell = () => {} }
+}
+/** Reveals the game once it has drawn, so players never see a blank screen. */
+export function hideLaunch() {
+  if (Capacitor.isNativePlatform()) requestAnimationFrame(() => requestAnimationFrame(() => void SplashScreen.hide()))
 }
 export function startPlatform() {
   if (Capacitor.isNativePlatform()) {

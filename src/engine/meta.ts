@@ -1,8 +1,8 @@
-import { ACHIEVEMENTS, BREAK, EVENT, FRIEND, FRIENDS, LESSON, MILESTONES, PATHS, SHIFT, STORY_PARTS } from '../content'
+import { ACHIEVEMENTS, BREAK, EVENT, FRIEND, FRIENDS, GEAR_BY_ID, HOBBY, LESSON, MILESTONES, PARTNER, PATHS, ROUTINES, SHIFT, STORY_PARTS } from '../content'
 import { withDaily } from './daily'
 import { TWIST } from './twists'
 import { DIFFICULTY } from './difficulty'
-import { SAVE_VERSION } from './helpers'
+import { ACT1_DAYS, SAVE_VERSION } from './helpers'
 import { makeMembers, makeRival } from './rivals'
 import { pick } from './rng'
 import { makeShifts } from './run'
@@ -29,12 +29,12 @@ export function recordRun(meta: Meta, run: RunState): Meta {
     bestSkills: best,
     friendsSeen: [...new Set([...meta.friendsSeen, run.friend])],
     recordedRuns: [...meta.recordedRuns, run.id].slice(-20),
-    bestDay: Math.max(meta.bestDay, run.act === 1 ? run.day : 30),
+    bestDay: Math.max(meta.bestDay, run.act === 1 ? run.day : ACT1_DAYS),
     bestLevel: Math.max(meta.bestLevel, run.career?.level ?? -1),
     stories: { ...meta.stories, [run.friend]: Math.max(meta.stories[run.friend] ?? 0, run.story.base + run.story.seen) },
     history: [...meta.history, { run: run.runNo, path: run.path, friend: run.friend, reason: run.end.reason, day: run.day, level: run.career?.level ?? -1, week: run.career?.week ?? 0, xp: run.end.xp, ...(run.daily && { daily: run.daily }), ...(run.twist && { twist: run.twist }), ...(run.ai && { ai: true }) }].slice(-50),
     daily: withDaily(meta, run),
-    recentEvents: [...meta.recentEvents, ...run.seenEvents].slice(-24),
+    recentEvents: [...meta.recentEvents, ...run.seenEvents].slice(-60),
     firstMoveInRun: meta.firstMoveInRun ?? (run.milestones.includes('movedIn') ? run.runNo : null),
   }
 }
@@ -93,7 +93,25 @@ export function migrateRun(raw: unknown): RunState | null {
       delete c.team
     }
   }
-  if (s.v === 2) Object.assign(s, { v: SAVE_VERSION, log: [], shifts: makeShifts(s), drill: null, asked: [], quiet: 0, practice: 0 })
+  if (s.v === 2) Object.assign(s, { v: 3, log: [], shifts: makeShifts(s), drill: null, asked: [], quiet: 0, practice: 0 })
+  if (s.v === 3) {
+    // Version 4 moved events from the morning to the evening, and added more to routines.
+    if (s.phase === 'event') s.phase = 'day'
+    Object.assign(s, { v: 4, event: null, routineDays: {}, done: {}, room: null })
+  }
+  if (s.v === 4) {
+    // Version 5 made the couch 60 days, and added the store, hobbies, followers, dating, and a second host.
+    Object.assign(s, { v: 5, host: null, gear: [], hobbies: {}, online: { followers: 0, posted: 0 }, matches: [], partner: null })
+    s.contacts = s.contacts.map((c) => ({ ...c, talks: Math.max(0, c.warmth - 1) }))
+  }
+  // Version 6 allows several jobs at once.
+  if (s.v === 5) Object.assign(s, { v: SAVE_VERSION, sideJobs: [] })
+  s.gear = s.gear.filter((id) => GEAR_BY_ID[id])
+  s.hobbies = Object.fromEntries(Object.entries(s.hobbies).filter(([id]) => HOBBY[id]))
+  s.matches = s.matches.filter((m) => PARTNER[m.kind])
+  if (s.partner && !PARTNER[s.partner.kind]) s.partner = null
+  s.routines.owned = s.routines.owned.filter((id) => ROUTINES[id])
+  s.routines.active = s.routines.active.filter((id) => ROUTINES[id]?.act === s.act)
   s.twist = s.twist && TWIST[s.twist] ? s.twist : null
   s.daily ??= null
   s.ai ??= false
@@ -103,7 +121,7 @@ export function migrateRun(raw: unknown): RunState | null {
   s.shifts = s.shifts.filter((x) => SHIFT[x])
   if (s.event && !EVENT[s.event]) {
     s.event = null
-    if (s.phase === 'event') s.phase = 'day'
+    if (s.phase === 'event') s.phase = 'night'
   }
   return s
 }
